@@ -1999,9 +1999,14 @@ body.env-web .topbar{box-shadow:inset 0 2px 0 var(--gold)}
 .mrslip .bh .dt{display:flex;align-items:center;gap:7px;margin-left:auto;font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--text-muted)}
 .mrslip .bh .dt input{width:auto;padding:3px 8px;font-size:12px;border-radius:7px;border-color:color-mix(in srgb,var(--gold) 45%,var(--border))}
 .mrslip .bh .p{margin-left:0;color:var(--gold);font-weight:600}
-.msg{display:grid;grid-template-columns:30px 112px minmax(196px,2.2fr) minmax(112px,1fr) minmax(138px,1.05fr) 96px minmax(96px,.9fr) 42px;border:1px solid color-mix(in srgb,var(--gold) 40%,var(--border));border-radius:10px;background:var(--panel);font-variant-numeric:tabular-nums}
-.msg>div,.msg #msLines>div{padding:2px 9px;display:flex;align-items:center;min-width:0;min-height:30px;border-bottom:1px solid var(--border-soft);border-left:1px solid var(--border-soft)}   /* the lines live in #msLines (display:contents) — grid items, not children */
-.msg>div:nth-child(8n+1),.msg #msLines>div:nth-child(8n+1){border-left:0}
+/* ── v2.103.0 ── SCOPED TO THE SLIP ON PURPOSE. This grid used to be a bare ".msg", and the
+   hosted sign-in page (BackendOnline/app/index.html) loads THIS stylesheet and called its own
+   message box ".msg" too — so an error message on the gate was laid out across these eight
+   columns, one word per cell, unreadable (the client photographed it). A layout rule must never
+   own a name as common as "msg": keep it under the page that owns it. */
+.mrslip .msg{display:grid;grid-template-columns:30px 112px minmax(196px,2.2fr) minmax(112px,1fr) minmax(138px,1.05fr) 96px minmax(96px,.9fr) 42px;border:1px solid color-mix(in srgb,var(--gold) 40%,var(--border));border-radius:10px;background:var(--panel);font-variant-numeric:tabular-nums}
+.mrslip .msg>div,.mrslip .msg #msLines>div{padding:2px 9px;display:flex;align-items:center;min-width:0;min-height:30px;border-bottom:1px solid var(--border-soft);border-left:1px solid var(--border-soft)}   /* the lines live in #msLines (display:contents) — grid items, not children */
+.mrslip .msg>div:nth-child(8n+1),.mrslip .msg #msLines>div:nth-child(8n+1){border-left:0}
 .msg #msLines>div{min-height:27px;padding:1px 9px}
 .msg .h{font-family:Georgia,'Times New Roman',serif;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);border-bottom:2px solid var(--gold);background:color-mix(in srgb,var(--gold) 6%,var(--bg-2));min-height:24px;white-space:nowrap}
 .msg .h:first-child{border-top-left-radius:9px} .msg .h:nth-child(8){border-top-right-radius:9px}
@@ -2074,7 +2079,7 @@ body.env-web .topbar{box-shadow:inset 0 2px 0 var(--gold)}
 #msDD.msdd{position:absolute;left:auto;top:auto;width:auto;max-width:none;max-height:360px;z-index:60}
 .msdd .ft{position:sticky;bottom:0;padding:5px 11px;font-size:10.5px;letter-spacing:.02em;color:var(--text-muted);
   background:color-mix(in srgb,var(--gold) 7%,var(--panel));border-top:1px solid color-mix(in srgb,var(--gold) 30%,transparent)}
-@media (max-width:1100px){ .msg{grid-template-columns:24px 96px minmax(150px,1.9fr) minmax(84px,.85fr) minmax(110px,.95fr) 80px minmax(80px,.8fr) 36px} .msg>div,.msg #msLines>div{padding:2px 6px} .msg .h{font-size:9px;letter-spacing:.06em} .mrslip .bh .p{flex-basis:100%;text-align:right} }
+@media (max-width:1100px){ .mrslip .msg{grid-template-columns:24px 96px minmax(150px,1.9fr) minmax(84px,.85fr) minmax(110px,.95fr) 80px minmax(80px,.8fr) 36px} .mrslip .msg>div,.mrslip .msg #msLines>div{padding:2px 6px} .mrslip .msg .h{font-size:9px;letter-spacing:.06em} .mrslip .bh .p{flex-basis:100%;text-align:right} }
 @media print{.mrslip{display:none}}
 
 /* ---- Smooth scrolling + keyboard (v2.49.0): keyboard/anchor scrolls glide; route() restores positions with behavior:instant.

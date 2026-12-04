@@ -92,8 +92,16 @@ body.hasbar .gbrand{background-image:var(--barphoto);background-size:cover;backg
   font-family:'Cormorant Garamond',Georgia,serif;font-size:19px;letter-spacing:1.2px;
   background:linear-gradient(100deg,#f0dda9,#d9b76c 52%,#c9a45f);box-shadow:0 10px 26px rgba(201,164,95,.24)}
 .gbtn:disabled{opacity:.6;cursor:default}
-.msg{font-size:12px;margin-top:14px;min-height:18px;line-height:1.6;text-align:center}
-.msg.err{color:#e08b7e} .msg.ok{color:#7ad1a5}
+/* v2.103.0 — PREFIXED. This page loads the app's styles.css, where `.msg` is the Issue Slip's
+   eight-column grid; sharing the name laid every word of an error message out in its own cell. */
+.gmsg{font-size:12px;margin-top:14px;min-height:18px;line-height:1.6;text-align:center}
+.gmsg.err{color:#e08b7e} .gmsg.ok{color:#7ad1a5}
+.gmsg a{color:var(--gold,#d4af37)}
+.gwake{display:inline-block;margin:9px 0 2px;padding:7px 15px;border-radius:999px;cursor:pointer;
+  border:1px solid var(--gold,#d4af37);background:linear-gradient(180deg,rgba(212,175,55,.22),rgba(212,175,55,.08));
+  color:var(--gold,#d4af37);font-family:inherit;font-size:12px;letter-spacing:.04em}
+.gwake:hover{background:rgba(212,175,55,.3)}
+.gwaken{display:block;margin-top:3px;font-size:10.5px;line-height:1.5;color:#9a9a9a}
 .gco{margin-top:18px;padding-top:14px;border-top:1px solid rgba(201,164,95,.2)}
 .gco label{display:block;font-size:10.5px;letter-spacing:2.4px;text-transform:uppercase;color:#bda978;margin-bottom:7px}
 .gcopy{margin-top:22px;text-align:center;font-size:10.5px;color:#6f6959;line-height:1.9}
@@ -156,7 +164,7 @@ body.gbody{background:#050403}
 .genv{position:absolute;left:44px;bottom:22px;z-index:3}
 /* CLOUD BASED ERP, top right */
 .gerp{position:fixed;top:24px;right:46px;z-index:6;display:flex;align-items:center;gap:11px}
-.msg:empty{display:none}
+.gmsg:empty{display:none}
 .gerp .tx{text-align:right}
 .gerp h6{margin:0;font-family:'Cormorant Garamond',Georgia,serif;font-size:15px;font-weight:600;
   letter-spacing:3.4px;text-transform:uppercase;color:#edd49c}
@@ -393,7 +401,7 @@ body.gbody{background:#050403}
         </div>
       </form>
 
-      <div class="msg" id="msg"></div>
+      <div class="gmsg" id="msg"></div>
 
       <div class="gco hide" id="coBox">
         <label for="coSel">Which company do you want to open?</label>
@@ -484,7 +492,7 @@ const CFG={url:'https://svpbxsbwbwuxnmgcqgfy.supabase.co',
 const REST=CFG.url+'/rest/v1/blis_sync';
 let TOKEN='', ROWS=[];
 
-function say(t,k){ const m=$('msg'); m.className='msg'+(k?' '+k:''); m.innerHTML=t; }
+function say(t,k){ const m=$('msg'); m.className='gmsg'+(k?' '+k:''); m.innerHTML=t; }
 function head(){ return {apikey:CFG.key,'Content-Type':'application/json','Authorization':'Bearer '+TOKEN}; }
 
 /* ---- the drawn bar; a photograph at assets/img/bar.* replaces it with no code change ---- */
@@ -588,11 +596,23 @@ $('f').addEventListener('submit', async e=>{
     /* "Failed to fetch" = the request never reached the cloud. On the free plan the usual cause is
        the project having PAUSED after a week without use — the address itself stops answering. */
     if(/failed to fetch|networkerror|load failed|network request failed/i.test(err.message||'')){
+      /* v2.103.0 — a browser that has signed in before is NOT locked out while the project
+         sleeps: app.html's own guard only asks for a stored session, so it opens and works
+         from the copy kept on this device. No guard was weakened — this only offers the door
+         that was already there. A browser with no stored session is told plainly instead. */
+      let _ss=null; try{ _ss=JSON.parse(localStorage.getItem('tg2_cloudsess')||'null'); }catch(e2){}
+      const _signedHere = !!(_ss && (_ss.token || _ss.refresh));
       say('❌ The cloud is not answering. <b>The Supabase project has most likely gone to sleep</b> — '
          +'on the free plan it pauses after a week without use.<br>'
          +'Open <a href="https://supabase.com/dashboard/project/svpbxsbwbwuxnmgcqgfy" target="_blank" rel="noopener">the Supabase dashboard</a>, '
          +'press <b>Resume project</b>, wait two to five minutes, then sign in again. Your data is kept while it sleeps.<br>'
-         +'<span style="opacity:.75">If the dashboard shows the project running, check this device’s internet instead.</span>','err');
+         +(_signedHere
+            ? '<button type="button" class="gwake" id="gWake">🔓 Open the app anyway</button>'
+              +'<span class="gwaken">This browser has signed in before, so the app opens with the copy kept on it.'
+              +' Everything you type is saved here and goes up by itself once the project is awake.</span>'
+            : '<span class="gwaken">This browser has not signed in here before, so the app cannot be opened until the project is awake.</span>')
+         +'<span class="gwaken">If the dashboard shows the project running, check this device’s internet instead.</span>','err');
+      const _wb=$('gWake'); if(_wb) _wb.addEventListener('click', ()=>{ location.href='app.html'; });
       b.disabled=false; return; }
     say('❌ '+(/Invalid login/i.test(err.message)?'Wrong email or password.'
         :(/confirm/i.test(err.message)?'This user is not confirmed yet — tick “Auto Confirm User” in Supabase.'

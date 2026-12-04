@@ -1,5 +1,5 @@
 {
-  "version": "2.102.0",
-  "date": "2026-11-18",
-  "notes": "Liquor Alias now carries EVERY brand — the same list the Tally Sheet and Beverage Control carry. A brand with no POS link (BUDWEISER) was missing from this page while it sold on the other two, because the engine ties a POS name to a brand of the same name without any alias row; that tie is now shown as a gold ·direct chip, a manual name-map tie as a ·name map chip, and a brand nothing points at says “no POS link yet” with a ⚠ No POS link · N button to list them. Removing a brand clears it from the Tally Sheet, Beverage Control, this page, its POS links, its name-map entries and its opening/closing figures together — the POS lines move to the Error Queue, so no sale is lost. A link left pointing at a brand that is gone is listed and marked instead of disappearing."
+  "version": "2.103.0",
+  "date": "2026-12-04",
+  "notes": "The sign-in page’s message is readable again. It was being laid out as the Issue Slip’s eight-column sheet — the gate loads the app’s stylesheet and both called their box \".msg\" — so every few words landed in their own cell. The app’s grid is scoped to the slip now and the gate’s box has a name of its own, so the two can never collide again. And a browser that has signed in before is no longer locked out while the Supabase project sleeps: the message offers “Open the app anyway”, which works from the copy kept on that device and syncs by itself once the project is awake."
 }
