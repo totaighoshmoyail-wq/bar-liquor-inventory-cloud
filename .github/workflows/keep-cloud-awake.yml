@@ -8,10 +8,14 @@
 # THE PROJECT URL AND KEY ARE NOT IN THIS FILE AND MUST NEVER BE.
 # They live in the repository's own secrets:
 #   GitHub -> this repo -> Settings -> Secrets and variables -> Actions -> New repository secret
-#     SUPABASE_URL        https://xxxxxxxx.supabase.co   (no slash at the end)
-#     SUPABASE_ANON_KEY   the "anon public" key
-# Until both are set this job does nothing and reports success, so it never
-# sends failure mail before it has been set up.
+#     SUPABASE_URL   https://xxxxxxxx.supabase.co   (no slash at the end)
+#     SUPABASE_ANON_KEY  (or SUPABASE_PUBLISHABLE_KEY — either name works)
+#       = the PUBLISHABLE key, sb_publishable_... on the API Keys page,
+#         or the legacy anon key, eyJ...
+#       NEVER a Secret key (sb_secret_... / service_role). The job refuses one.
+#
+# Until the URL and a key are both set this job does nothing and reports success,
+# so it never sends failure mail before it has been set up.
 
 name: Keep the cloud awake
 
@@ -31,31 +35,57 @@ jobs:
         env:
           SB_URL: ${{ secrets.SUPABASE_URL }}
           SB_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SB_KEY2: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
           set -u
-          if [ -z "${SB_URL}" ] || [ -z "${SB_KEY}" ]; then
-            echo "The two secrets are not set yet, so there is nothing to ping."
+          KEY="${SB_KEY:-${SB_KEY2:-}}"
+
+          if [ -z "${SB_URL}" ] || [ -z "${KEY}" ]; then
+            echo "The secrets are not set yet, so there is nothing to ping."
             echo "Set SUPABASE_URL and SUPABASE_ANON_KEY in Settings -> Secrets and variables -> Actions."
             exit 0
           fi
 
+          # A Secret key must never be used for this. It is far more powerful
+          # than the job needs, and the publishable key does the same work here.
+          case "${KEY}" in
+            sb_secret_*|*service_role*)
+              echo "REFUSED: that looks like a SECRET key."
+              echo "Use the PUBLISHABLE key (sb_publishable_...) or the legacy anon key (eyJ...)."
+              echo "Delete the secret and put the publishable one in instead."
+              exit 1
+              ;;
+          esac
+
           URL="${SB_URL%/}"
+
+          # Supabase issues two key styles. A legacy anon key is a JWT (eyJ...)
+          # and is valid in BOTH headers. A publishable key is NOT a JWT, so
+          # sending it as "Authorization: Bearer" makes the gateway fail to parse
+          # it — apikey alone is enough to pick the anon role. This is the same
+          # rule the app itself follows in _cloudHead().
+          # (An empty bash array under "set -u" is an unbound variable on older
+          # bash, so the two header shapes get a small function instead.)
+          hit(){
+            if [ "${KEY#eyJ}" != "${KEY}" ]; then
+              curl -sS -m 30 -o body.txt -w '%{http_code}' \
+                -H "apikey: ${KEY}" -H "Authorization: Bearer ${KEY}" "${URL}$1" || echo 000
+            else
+              curl -sS -m 30 -o body.txt -w '%{http_code}' \
+                -H "apikey: ${KEY}" "${URL}$1" || echo 000
+            fi
+          }
 
           # A real query against the sync table: that reaches Postgres itself,
           # which is what counts as activity. Row-level security may return an
           # empty list — that is still a query, and still counts.
-          code=$(curl -sS -m 30 -o body.txt -w '%{http_code}' \
-                 -H "apikey: ${SB_KEY}" \
-                 -H "Authorization: Bearer ${SB_KEY}" \
-                 "${URL}/rest/v1/blis_sync?select=co&limit=1" || echo 000)
+          code=$(hit "/rest/v1/blis_sync?select=co&limit=1")
           echo "table query -> HTTP ${code}"
 
           # If the table is not reachable, the REST root still proves the
           # project is answering.
-          if [ "${code}" = "000" ] || [ "${code}" -ge 500 ] 2>/dev/null; then
-            code=$(curl -sS -m 30 -o body.txt -w '%{http_code}' \
-                   -H "apikey: ${SB_KEY}" \
-                   "${URL}/rest/v1/" || echo 000)
+          if [ "${code}" = "000" ] || { [ "${code}" -ge 500 ] 2>/dev/null; }; then
+            code=$(hit "/rest/v1/")
             echo "rest root   -> HTTP ${code}"
           fi
 
@@ -68,7 +98,7 @@ jobs:
               ;;
             401|403)
               echo "The project is AWAKE (it answered), but the key was refused."
-              echo "Check SUPABASE_ANON_KEY — it must be the 'anon public' key of this same project."
+              echo "Check the key secret — it must be the PUBLISHABLE key of THIS project."
               ;;
             404)
               echo "The project is AWAKE (it answered), but blis_sync was not found."
