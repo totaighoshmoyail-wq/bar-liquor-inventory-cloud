@@ -1,5 +1,5 @@
 {
-  "version": "2.104.0",
+  "version": "2.104.1",
   "date": "2026-12-04",
-  "notes": "The app no longer signs itself out when the cloud cannot be reached. Until now ANY failed token refresh deleted the stored sign-in — so a paused project, an ended plan or a device simply offline made the app log itself out, and the website could then never be opened again. Only a token the server actually REJECTS clears it now; a cloud that does not answer leaves the sign-in exactly where it is and says so. The website also remembers that this browser has signed in before, so it opens with the copy kept on this device whatever has happened to the cloud, and the sign-in page offers that door for every failure except a wrong password. The desktop app never needed the cloud and still does not."
+  "notes": "Sign-in page: the CLOUD BASED ERP badge no longer floats over the card. It was fixed to the window, so on any screen short enough to scroll — which is most of them once the card carries a message — the card slid underneath and the words landed on top of \"Sign in to access your Bar Liquor Inventory System\". It is now pinned to the top-right of the bar panel and scrolls with the page, so it can never cover what you are reading. Nothing else changed."
 }

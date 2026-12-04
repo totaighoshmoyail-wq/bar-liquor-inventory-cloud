@@ -163,7 +163,14 @@ body.gbody{background:#050403}
 .gname,.gtag,.ghair,.gmotto,.gaddr,.gcards,.gstrip{display:none}
 .genv{position:absolute;left:44px;bottom:22px;z-index:3}
 /* CLOUD BASED ERP, top right */
-.gerp{position:fixed;top:24px;right:46px;z-index:6;display:flex;align-items:center;gap:11px}
+/* v2.104.1 — ABSOLUTE, NOT FIXED. The badge lives inside .gbrand (position:relative), so
+   absolute pins it to the top-right of the BAR PANEL and it scrolls with the page. It was
+   fixed to the WINDOW, so on any screen short enough to scroll — which is most of them once
+   the sign-in card carries a message — the card slid underneath and the words sat on top of
+   "Sign in to access your Bar Liquor Inventory System" (the client photographed it). A
+   decoration must never float over the thing people are reading. */
+.gerp{position:absolute;top:24px;right:30px;z-index:6;display:flex;align-items:center;gap:11px;
+  pointer-events:none}
 .gmsg:empty{display:none}
 .gerp .tx{text-align:right}
 .gerp h6{margin:0;font-family:'Cormorant Garamond',Georgia,serif;font-size:15px;font-weight:600;
