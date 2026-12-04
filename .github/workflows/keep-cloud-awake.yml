@@ -1,0 +1,82 @@
+# Keep the Supabase project awake — so the FREE plan never pauses it again.
+#
+# A free Supabase project goes to sleep after 7 days with no activity. This job
+# touches the project once a day from GitHub's own servers, so it stays awake
+# even when the shop is shut and every computer is off. Nothing is paid for and
+# nothing is upgraded.
+#
+# THE PROJECT URL AND KEY ARE NOT IN THIS FILE AND MUST NEVER BE.
+# They live in the repository's own secrets:
+#   GitHub -> this repo -> Settings -> Secrets and variables -> Actions -> New repository secret
+#     SUPABASE_URL        https://xxxxxxxx.supabase.co   (no slash at the end)
+#     SUPABASE_ANON_KEY   the "anon public" key
+# Until both are set this job does nothing and reports success, so it never
+# sends failure mail before it has been set up.
+
+name: Keep the cloud awake
+
+on:
+  schedule:
+    - cron: '23 3 * * *'     # every day, 03:23 UTC (08:53 IST)
+  workflow_dispatch:          # and whenever you press Run workflow by hand
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Touch the Supabase project
+        env:
+          SB_URL: ${{ secrets.SUPABASE_URL }}
+          SB_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set -u
+          if [ -z "${SB_URL}" ] || [ -z "${SB_KEY}" ]; then
+            echo "The two secrets are not set yet, so there is nothing to ping."
+            echo "Set SUPABASE_URL and SUPABASE_ANON_KEY in Settings -> Secrets and variables -> Actions."
+            exit 0
+          fi
+
+          URL="${SB_URL%/}"
+
+          # A real query against the sync table: that reaches Postgres itself,
+          # which is what counts as activity. Row-level security may return an
+          # empty list — that is still a query, and still counts.
+          code=$(curl -sS -m 30 -o body.txt -w '%{http_code}' \
+                 -H "apikey: ${SB_KEY}" \
+                 -H "Authorization: Bearer ${SB_KEY}" \
+                 "${URL}/rest/v1/blis_sync?select=co&limit=1" || echo 000)
+          echo "table query -> HTTP ${code}"
+
+          # If the table is not reachable, the REST root still proves the
+          # project is answering.
+          if [ "${code}" = "000" ] || [ "${code}" -ge 500 ] 2>/dev/null; then
+            code=$(curl -sS -m 30 -o body.txt -w '%{http_code}' \
+                   -H "apikey: ${SB_KEY}" \
+                   "${URL}/rest/v1/" || echo 000)
+            echo "rest root   -> HTTP ${code}"
+          fi
+
+          head -c 300 body.txt || true
+          echo
+
+          case "${code}" in
+            2*)
+              echo "OK — the project answered. It is awake and the 7-day clock is back to zero."
+              ;;
+            401|403)
+              echo "The project is AWAKE (it answered), but the key was refused."
+              echo "Check SUPABASE_ANON_KEY — it must be the 'anon public' key of this same project."
+              ;;
+            404)
+              echo "The project is AWAKE (it answered), but blis_sync was not found."
+              echo "Harmless for keeping it awake; check the table name if you want the query itself to work."
+              ;;
+            *)
+              echo "NO ANSWER (HTTP ${code}). The project may be paused, or the URL may be wrong."
+              echo "Open the Supabase dashboard and press Resume project, then run this job again."
+              exit 1
+              ;;
+          esac
