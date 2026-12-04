@@ -15,11 +15,17 @@
 </head>
 <body>
 <script>
-/* Hosted build guard: this address is public, so the app only opens for someone
-   who has signed in through index.html. Without a session, go back there. */
+/* Hosted build guard: this address is public, so the app only opens for a browser that has
+   signed in through index.html — EITHER with a live session, OR (v2.104.0) with the marker
+   left by an earlier sign-in, so that a cloud which has stopped answering (project paused,
+   plan ended) can never lock this device out of its own data. Nothing secret is in either
+   key, and the data the app shows is this browser's own copy. */
 (function(){ try{
   var s=JSON.parse(localStorage.getItem("tg2_cloudsess")||"null");
-  if(!(s && (s.token || s.refresh))) location.replace("./");
+  if(s && (s.token || s.refresh)) return;
+  var o=JSON.parse(localStorage.getItem("tg2_opened")||"null");
+  if(o && o.at) return;
+  location.replace("./");
 }catch(e){ location.replace("./"); } })();
 </script>
   <div class="app" id="app"><!-- shell rendered by bartie.js --></div>

@@ -1,5 +1,5 @@
 {
-  "version": "2.103.0",
+  "version": "2.104.0",
   "date": "2026-12-04",
-  "notes": "The sign-in page’s message is readable again. It was being laid out as the Issue Slip’s eight-column sheet — the gate loads the app’s stylesheet and both called their box \".msg\" — so every few words landed in their own cell. The app’s grid is scoped to the slip now and the gate’s box has a name of its own, so the two can never collide again. And a browser that has signed in before is no longer locked out while the Supabase project sleeps: the message offers “Open the app anyway”, which works from the copy kept on that device and syncs by itself once the project is awake."
+  "notes": "The app no longer signs itself out when the cloud cannot be reached. Until now ANY failed token refresh deleted the stored sign-in — so a paused project, an ended plan or a device simply offline made the app log itself out, and the website could then never be opened again. Only a token the server actually REJECTS clears it now; a cloud that does not answer leaves the sign-in exactly where it is and says so. The website also remembers that this browser has signed in before, so it opens with the copy kept on this device whatever has happened to the cloud, and the sign-in page offers that door for every failure except a wrong password. The desktop app never needed the cloud and still does not."
 }

@@ -6,7 +6,7 @@
 const $  = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 let CHARTS = [];
-const APP_VERSION = '2.103.0';  // keep in sync with version.json when releasing an update
+const APP_VERSION = '2.104.0';  // keep in sync with version.json when releasing an update
 // the client's hosted app folder — used by the update check whenever cfg.updateUrl is blank
 const UPDATE_URL_DEFAULT = 'https://totaighoshmoyail-wq.github.io/bar-liquor-inventory-cloud/app';
 // which copy is this? file:// = the desktop app on this computer, anything else = the hosted website (v2.34.0)
@@ -194,7 +194,12 @@ function _cloudHead(){ const c=cloudCfg(); const h={'apikey':c.key,'Content-Type
 function _cldSay(text, isHtml){ const s=$('#cldStat'); if(!s) return;
   if(isHtml) s.innerHTML=text; else s.textContent=text; }
 function cloudSess(){ try{ return JSON.parse(localStorage.getItem('tg2_cloudsess')||'null')||{}; }catch(e){ return {}; } }
-function cloudSessSave(s){ try{ localStorage.setItem('tg2_cloudsess', JSON.stringify(s)); }catch(e){} }
+function cloudSessSave(s){ try{ localStorage.setItem('tg2_cloudsess', JSON.stringify(s)); }catch(e){} cloudOpenedMark(); }
+/* A plain marker (no token, nothing secret) saying THIS BROWSER HAS SIGNED IN BEFORE.
+   The hosted app.html guard takes it as proof when the cloud cannot be asked, so the website
+   keeps opening on a device that was once signed in even after the cloud is gone for good. */
+function cloudOpenedMark(){ try{ const s=cloudSess();
+  localStorage.setItem('tg2_opened', JSON.stringify({at:Date.now(), email:s.email||''})); }catch(e){} }
 /* "Signed in" means: we hold a token, OR we hold a refresh token that can silently get
    a new one. Supabase access tokens last ~1 hour; the refresh token renews the session
    indefinitely, so nobody has to log in again every hour. */
@@ -215,14 +220,26 @@ async function cloudEnsureSession(){
         {method:'POST',headers:{'apikey':cloudCfg().key,'Content-Type':'application/json'},
          body:JSON.stringify({refresh_token:s.refresh})});
       const j=await r.json().catch(()=>({}));
-      if(!r.ok || !j.access_token) throw new Error(j.error_description||j.message||('HTTP '+r.status));
+      if(!r.ok || !j.access_token){
+        const _e=new Error(j.error_description||j.message||j.msg||('HTTP '+r.status));
+        /* ONLY these mean "this refresh token is no longer valid" (revoked · user deleted ·
+           password changed). A 5xx, a 429, a proxy page or a fetch that never arrived is the
+           SERVER's problem, and the session must survive it. */
+        _e.authRejected = (r.status===400 || r.status===401 || r.status===403);
+        throw _e; }
       cloudSessSave({token:j.access_token, refresh:j.refresh_token||s.refresh,
                      email:(j.user&&j.user.email)||s.email,
                      exp:Date.now()+((j.expires_in||3600)-60)*1000});
       return true;
     }catch(e){
-      /* refresh token rejected (revoked / user deleted) — force a real sign-in */
-      try{ localStorage.removeItem('tg2_cloudsess'); }catch(_){}
+      /* THE SESSION IS ONLY THROWN AWAY WHEN THE SERVER REJECTED IT (v2.104.0).
+         It used to go on ANY failure — so the moment the cloud stopped answering (the project
+         paused, the plan ended, this device offline) the app signed ITSELF out, and the hosted
+         app.html guard, which asks for this very key, could never let anyone back in while the
+         cloud was down. Client: "cloud er pro plan end hoye gelao app & web duto-i khulbe". */
+      if(e && e.authRejected){ try{ localStorage.removeItem('tg2_cloudsess'); }catch(_){} }
+      else { try{ cloudStateSet(navigator.onLine===false?'offline':'error',
+              'the cloud did not answer — your sign-in is kept on this device'); }catch(_){} }
       return false;
     }finally{ _cloudRefreshing=null; }
   })();

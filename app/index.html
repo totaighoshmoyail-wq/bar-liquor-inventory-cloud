@@ -451,6 +451,23 @@ const $=id=>document.getElementById(id);
 /* --- Imperial Gate (v2.94.0): the eye, the admin strip and the outlet row. The admin
    details and the outlets are the keys the offline login writes, read here so the same
    browser shows the same face. Nothing below this block was changed. --- */
+/* THE DOOR THIS BROWSER ALREADY HAS (v2.104.0). app.html's guard asks only for a live session
+   OR the mark of an earlier sign-in, so a browser that has been signed in can always open the
+   app with the copy kept on it — whatever has happened to the cloud (asleep, plan ended, the
+   project deleted). It is offered for every failure except a wrong password. */
+function gWakeHtml(){
+  let ss=null, op=null;
+  try{ ss=JSON.parse(localStorage.getItem('tg2_cloudsess')||'null'); }catch(e){}
+  try{ op=JSON.parse(localStorage.getItem('tg2_opened')||'null'); }catch(e){}
+  const known = !!(ss && (ss.token || ss.refresh)) || !!(op && op.at);
+  return known
+    ? '<button type="button" class="gwake" id="gWake">\u{1F513} Open the app anyway</button>'
+      + '<span class="gwaken">This browser has signed in before, so the app opens with the copy kept on it.'
+      + ' Everything you type is saved here and goes up by itself the next time the cloud answers.</span>'
+    : '<span class="gwaken">This browser has not signed in here before, so there is no copy on it to open.'
+      + ' Use the desktop app on the office computer, which never needs the cloud.</span>';
+}
+function gWakeWire(){ const b=$('gWake'); if(b) b.addEventListener('click', ()=>{ location.href='app.html'; }); }
 function gPeek(){ const p=$('pw'); if(!p) return; p.type = p.type==='password' ? 'text' : 'password'; p.focus(); }
 function gAdmPaint(){
   const box=$('gadm'); if(!box) return;
@@ -578,6 +595,8 @@ $('f').addEventListener('submit', async e=>{
     rememberSave($('em').value.trim());
     /* hand the session to the app so its Cloud Sync is already signed in */
     localStorage.setItem('tg2_cloud', JSON.stringify({url:CFG.url,key:CFG.key,auto:true}));
+    /* v2.104.0 — the marker that keeps this browser's door open if the cloud ever goes */
+    try{ localStorage.setItem('tg2_opened', JSON.stringify({at:Date.now(), email:$('em').value.trim()})); }catch(e0){}
     localStorage.setItem('tg2_cloudsess', JSON.stringify({token:j.access_token,
       refresh:j.refresh_token||'', email:(j.user&&j.user.email)||$('em').value.trim(),
       exp:Date.now()+((j.expires_in||3600)-60)*1000}));
@@ -600,23 +619,24 @@ $('f').addEventListener('submit', async e=>{
          sleeps: app.html's own guard only asks for a stored session, so it opens and works
          from the copy kept on this device. No guard was weakened — this only offers the door
          that was already there. A browser with no stored session is told plainly instead. */
-      let _ss=null; try{ _ss=JSON.parse(localStorage.getItem('tg2_cloudsess')||'null'); }catch(e2){}
-      const _signedHere = !!(_ss && (_ss.token || _ss.refresh));
+      /* the door is the same for every failure now — see gWakeHtml (v2.104.0) */
       say('❌ The cloud is not answering. <b>The Supabase project has most likely gone to sleep</b> — '
          +'on the free plan it pauses after a week without use.<br>'
          +'Open <a href="https://supabase.com/dashboard/project/svpbxsbwbwuxnmgcqgfy" target="_blank" rel="noopener">the Supabase dashboard</a>, '
          +'press <b>Resume project</b>, wait two to five minutes, then sign in again. Your data is kept while it sleeps.<br>'
-         +(_signedHere
-            ? '<button type="button" class="gwake" id="gWake">🔓 Open the app anyway</button>'
-              +'<span class="gwaken">This browser has signed in before, so the app opens with the copy kept on it.'
-              +' Everything you type is saved here and goes up by itself once the project is awake.</span>'
-            : '<span class="gwaken">This browser has not signed in here before, so the app cannot be opened until the project is awake.</span>')
+         + gWakeHtml()
          +'<span class="gwaken">If the dashboard shows the project running, check this device’s internet instead.</span>','err');
-      const _wb=$('gWake'); if(_wb) _wb.addEventListener('click', ()=>{ location.href='app.html'; });
+      gWakeWire();
       b.disabled=false; return; }
+    /* A WRONG PASSWORD IS THE ONLY FAILURE THAT IS NOT THE CLOUD'S (v2.104.0). Anything else —
+       HTTP 4xx/5xx from a project that is paused, suspended or past its plan, a gateway page,
+       an unreadable answer — leaves this browser able to open its own copy, so say so. */
+    const _bad = /Invalid login|invalid_grant|Email not confirmed|confirm/i.test(err.message||'');
     say('❌ '+(/Invalid login/i.test(err.message)?'Wrong email or password.'
         :(/confirm/i.test(err.message)?'This user is not confirmed yet — tick “Auto Confirm User” in Supabase.'
-        :esc(err.message))),'err');
+        :esc(err.message)))
+      +(_bad?'':'<br><span class="gwaken">The cloud answered with an error, so this is not your password.</span>'+gWakeHtml()),'err');
+    if(!_bad) gWakeWire();
   }
   b.disabled=false;
 });
