@@ -1,9 +1,9 @@
 # Keep the Supabase project awake — so the FREE plan never pauses it again.
 #
-# A free Supabase project goes to sleep after 7 days with no activity. This job
-# touches the project once a day from GitHub's own servers, so it stays awake
-# even when the shop is shut and every computer is off. Nothing is paid for and
-# nothing is upgraded.
+# A free Supabase project goes to sleep after 7 days with no activity. A real
+# REST query counts as activity, so this job makes one every day from GitHub's
+# own servers — the project stays awake even when the shop is shut and every
+# computer is off. Nothing is paid for and nothing is upgraded.
 #
 # THE PROJECT URL AND KEY ARE NOT IN THIS FILE AND MUST NEVER BE.
 # They live in the repository's own secrets:
@@ -14,8 +14,12 @@
 #         or the legacy anon key, eyJ...
 #       NEVER a Secret key (sb_secret_... / service_role). The job refuses one.
 #
-# Until the URL and a key are both set this job does nothing and reports success,
-# so it never sends failure mail before it has been set up.
+# 2026-12-16 — THIS JOB NOW FAILS WHEN IT IS NOT SET UP, AND THAT IS THE POINT.
+# It used to exit 0 with "secrets not set", so the Actions page showed a green
+# tick every day while nothing whatsoever was being pinged. The project slept
+# again on day 7 and the only signal said everything was fine. A green tick must
+# mean the project was really touched; anything else is a lie that costs a week.
+# Red here means "set me up", and the daily failure mail is the reminder.
 
 name: Keep the cloud awake
 
@@ -40,10 +44,24 @@ jobs:
           set -u
           KEY="${SB_KEY:-${SB_KEY2:-}}"
 
+          note(){ echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
+
+          # NOT SET UP = FAILURE. See the note at the top of this file.
           if [ -z "${SB_URL}" ] || [ -z "${KEY}" ]; then
-            echo "The secrets are not set yet, so there is nothing to ping."
-            echo "Set SUPABASE_URL and SUPABASE_ANON_KEY in Settings -> Secrets and variables -> Actions."
-            exit 0
+            echo "NOT SET UP — nothing was pinged, so the project will fall asleep in 7 days."
+            note "## :x: Not set up yet — the cloud is NOT being kept awake"
+            note ""
+            note "A repository secret is missing. Add it here:"
+            note ""
+            note "**Settings -> Secrets and variables -> Actions -> New repository secret**"
+            note ""
+            note "| Name | Value |"
+            note "| --- | --- |"
+            if [ -z "${SB_URL}" ]; then note "| \`SUPABASE_URL\` | your \`https://....supabase.co\` address |"; fi
+            if [ -z "${KEY}" ];    then note "| \`SUPABASE_ANON_KEY\` | the **Publishable key** (\`sb_publishable_...\`) |"; fi
+            note ""
+            note "Then press **Run workflow** on this page. Green means the project was really touched."
+            exit 1
           fi
 
           # A Secret key must never be used for this. It is far more powerful
@@ -51,8 +69,8 @@ jobs:
           case "${KEY}" in
             sb_secret_*|*service_role*)
               echo "REFUSED: that looks like a SECRET key."
-              echo "Use the PUBLISHABLE key (sb_publishable_...) or the legacy anon key (eyJ...)."
-              echo "Delete the secret and put the publishable one in instead."
+              note "## :x: That is a SECRET key — use the Publishable key instead"
+              note "Delete the secret and put the \`sb_publishable_...\` one in its place."
               exit 1
               ;;
           esac
@@ -95,18 +113,24 @@ jobs:
           case "${code}" in
             2*)
               echo "OK — the project answered. It is awake and the 7-day clock is back to zero."
+              note "## :white_check_mark: The project was touched and answered (HTTP ${code})"
+              note "It is awake, and the 7-day sleep clock is back to zero."
               ;;
             401|403)
               echo "The project is AWAKE (it answered), but the key was refused."
-              echo "Check the key secret — it must be the PUBLISHABLE key of THIS project."
+              note "## :warning: Awake, but the key was refused (HTTP ${code})"
+              note "The project answered, so it stays awake — but check that the key secret is the **Publishable key of this project**."
               ;;
             404)
               echo "The project is AWAKE (it answered), but blis_sync was not found."
-              echo "Harmless for keeping it awake; check the table name if you want the query itself to work."
+              note "## :warning: Awake, but \`blis_sync\` was not found (HTTP ${code})"
+              note "Harmless for keeping it awake."
               ;;
             *)
               echo "NO ANSWER (HTTP ${code}). The project may be paused, or the URL may be wrong."
-              echo "Open the Supabase dashboard and press Resume project, then run this job again."
+              note "## :x: No answer from the project (HTTP ${code})"
+              note "It may be paused, or \`SUPABASE_URL\` may be wrong."
+              note "Open the Supabase dashboard, press **Resume project**, then press **Run workflow** here."
               exit 1
               ;;
           esac
