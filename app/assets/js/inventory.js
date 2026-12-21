@@ -657,6 +657,7 @@ function recvSetLand(i,v){ const r=receivedStock[i]; if(!r) return;   // edits T
   if(v===''||v==null){ delete r.land; } else r.land=fnum(v);
   _recvRateDrop(); bsv('recv',receivedStock); route(); }
 VIEWS.received = () => {
+  _rvSelGuard();   /* a selection made against a different list is dropped — see _rvSel */
   const total=receivedStock.reduce((a,r)=>a+fnum(r.qty),0);
   const totalVal=receivedStock.reduce((a,r)=>a+recvVal(r),0);   // LANDING value = the main amount (each entry at its own invoice rate)
   const unmatched=receivedStock.filter(r=>!inRaw(r.item)).length;
@@ -668,11 +669,12 @@ VIEWS.received = () => {
   const bevVal=receivedStock.filter(r=>recvSrc(r)==='bevco').reduce((a,r)=>a+recvVal(r),0), cashVal=totalVal-bevVal;
   const nCash=receivedStock.filter(r=>recvSrc(r)==='cash').length, nBev=receivedStock.length-nCash;
   // one sheet row — same figures as before (qty, MRP, landing ₹/bot, qty × landing), royal styling only
-  const rowHtml=({r,i})=>{ const ok=inRaw(r.item); const mrp=invGet(r.item).mrp; const land=invGet(r.item).land;
+  const rowHtml=({r,i},gk)=>{ const ok=inRaw(r.item); const mrp=invGet(r.item).mrp; const land=invGet(r.item).land;
     const q=fnum(r.qty), val=recvVal(r), qd=Number.isInteger(q)?fmt(q):String(r.qty); const eland=Math.round(recvLand(r)*100)/100;
     const imp=recvImported(r);
     const dk=DUP.info[i]; const dupPill=dk==='dup'?' <span class="lrinv dupx" title="Same bill / invoice no + same item appears more than once — a double entry; ✕ the extra one">⚠ duplicate</span>':dk==='coll'?' <span class="lrinv dupc" title="Same invoice, same name, different landed rates — two different BEVCO products were mapped onto one Item Master name; 🔧 Fix names gives each its own">⚠ 2 products · 1 name</span>':dk==='maybe'?' <span class="lrinv dupm" title="Same date, item, quantity and source as another entry, with no bill no — check whether it was entered twice">? same day·item·qty</span>':'';
     return `<tr class="${ok?'':'row-alert'}${recvSrc(r)==='cash'?' rvcash':''}${dk==='coll'?' rvcoll':dk?' rvdup':''}">
+      <td style="width:34px"><input type="checkbox" class="rvsel selcb" data-n="${i}" data-g="${esc(gk||'')}" ${_rvSel.has(String(i))?'checked':''} title="Select this entry" onchange="rvSelToggle(this)"></td>
       <td class="nowrap">${imp?(r.date||'—'):`<input class="cell-input rvdate" type="date" value="${esc(r.date||'')}" title="Purchase date — editable" onchange="recvSetField(${i},'date',this.value)">`}</td>
       <td title="${esc(r.inv||'')}">${recvSrcChip(r,i)}${dupPill}${imp?(r.inv?` <span class="lrinv">${esc(String(r.inv).split('/').slice(-3).join('/'))}</span>`:''):`<input class="cell-input rvinv" value="${esc(r.inv||'')}" placeholder="${recvSrc(r)==='cash'?'bill no':'invoice no'}" title="${recvSrc(r)==='cash'?'Shop bill / memo no':'Invoice no'} — editable" onchange="recvSetField(${i},'inv',this.value)">`}</td>
       <td class="lrname"><input class="cell-input rvitem" list="rawItems" value="${esc(r.item)}" title="Item — editable: pick your Item Master item or type; the group follows" onchange="recvSetField(${i},'item',this.value)"></td>
@@ -693,16 +695,18 @@ VIEWS.received = () => {
   const body=rvGroups.map(g=>{
     const its=g.items, gQ=its.reduce((a,x)=>a+fnum(x.r.qty),0), gV=its.reduce((a,x)=>a+recvVal(x.r),0);
     const d0=its[0].r.date||'';
-    const head=flat?'':`<tr class="grp-row lrgrp"><td colspan="9"><span class="g">${gLabel(g.k)}</span><span class="n">${d0?esc(d0)+' · ':''}${its.length} item${its.length===1?'':'s'}</span></td></tr>`;
-    const sub=flat?'':`<tr class="lrsub"><td colspan="4" class="right"><strong>${gShort(g.k)} — TOTAL</strong></td>
+    const gAll=its.length>0 && its.every(x=>_rvSel.has(String(x.i)));
+    const head=flat?'':`<tr class="grp-row lrgrp"><td colspan="10"><input type="checkbox" class="rvselg selcb" data-g="${esc(g.k)}" ${gAll?'checked':''} title="Select every entry on this invoice" onchange="rvSelGroup(this)"> <span class="g">${gLabel(g.k)}</span><span class="n">${d0?esc(d0)+' · ':''}${its.length} item${its.length===1?'':'s'}</span></td></tr>`;
+    const sub=flat?'':`<tr class="lrsub"><td colspan="5" class="right"><strong>${gShort(g.k)} — TOTAL</strong></td>
       <td class="num"><strong class="lrsg ${gQ>0?'plus':'zero'}">${gQ>0?'+':''}${fmt(gQ)}</strong></td><td colspan="2" class="right muted" style="font-size:10.5px">landing amount</td>
       <td class="num"><strong class="lrval">₹ ${fmt(Math.round(gV))}</strong></td><td></td></tr>`;
-    return head+its.map(rowHtml).join('')+sub;
+    return head+its.map(x=>rowHtml(x,g.k)).join('')+sub;
   }).join('')
-    || '<tr><td colspan="9" class="center muted" style="padding:24px">Nothing here yet — upload a 🧾 BEVCO invoice, the liquor-receive Excel, or ＋ Add an entry.</td></tr>';
+    || '<tr><td colspan="10" class="center muted" style="padding:24px">Nothing here yet — upload a 🧾 BEVCO invoice, the liquor-receive Excel, or ＋ Add an entry.</td></tr>';
   const shownVal=rows.reduce((a,x)=>a+recvVal(x.r),0);
-  const ft=(id,l)=>`<div class="tab ${recvFilter===id?'active':''}" onclick="recvFilter='${id}';route()">${l}</div>`;
-  const fs=(id,l)=>`<div class="tab ${recvSrcF===id?'active':''}" onclick="recvSrcF='${id}';route()">${l}</div>`;
+  const shownN=rows.length, shownSel=rows.filter(x=>_rvSel.has(String(x.i))).length;
+  const ft=(id,l)=>`<div class="tab ${recvFilter===id?'active':''}" onclick="recvTab('${id}')">${l}</div>`;
+  const fs=(id,l)=>`<div class="tab ${recvSrcF===id?'active':''}" onclick="recvSrcTab('${id}')">${l}</div>`;
   // ---- Royal looks (charts driven by the same real data) ----
   const look=pref.recvLook||'def';
   const SER="font-family:Georgia,'Times New Roman',serif";
@@ -795,16 +799,16 @@ VIEWS.received = () => {
       </div>
     </div>`; })()}
     ${royalHtml}
-    ${DUP.n?`<div class="card noprint" style="margin-bottom:10px;border-color:var(--${DUP.nDup||DUP.n>DUP.nColl?'red':'amber'})"><div class="card-body" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:9px 14px;font-size:12px"><span style="color:var(--${DUP.nDup?'red':'amber'});font-weight:700">⚠ ${DUP.n} entr${DUP.n===1?'y needs':'ies need'} a look</span><span class="muted">${DUP.nDup?DUP.nDup+' entered twice (same bill / invoice no + item + rate) — ✕ the extra one':''}${DUP.nDup&&DUP.nColl?' · ':''}${DUP.nColl?DUP.nColl+' on one invoice share ONE Item Master name at different landed rates — two different BEVCO products mapped onto the same name (e.g. Old No. 7 and Gentleman Jack); give each its own':''}${(DUP.nDup||DUP.nColl)&&DUP.n>DUP.nDup+DUP.nColl?' · ':''}${DUP.n>DUP.nDup+DUP.nColl?(DUP.n-DUP.nDup-DUP.nColl)+' with the same day · item · qty and no bill no':''}.</span>${DUP.nColl?`<button class="btn btn-gold btn-sm" onclick="recvCollFix()">🔧 Fix names</button>`:''}<button class="btn btn-sm" style="background:var(--${DUP.nDup?'red':'amber'});color:#fff;border-color:transparent" onclick="recvFilter='dup';route()">Show them</button></div></div>`:''}
-    <div class="tabs">${ft('all','All ('+receivedStock.length+')')}${ft('ok','✅ Matched')}${ft('un','🔴 Unmatched ('+unmatched+')')}${DUP.n?ft('dup','⚠ Duplicates ('+DUP.n+')'):''}<span class="tabsep"></span>${fs('all','Both')}${fs('bevco','🧾 BEVCO ('+nBev+' · ₹ '+fmt(Math.round(bevVal))+')')}${fs('cash','💵 Cash ('+nCash+' · ₹ '+fmt(Math.round(cashVal))+')')}</div>
+    ${DUP.n?`<div class="card noprint" style="margin-bottom:10px;border-color:var(--${DUP.nDup||DUP.n>DUP.nColl?'red':'amber'})"><div class="card-body" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:9px 14px;font-size:12px"><span style="color:var(--${DUP.nDup?'red':'amber'});font-weight:700">⚠ ${DUP.n} entr${DUP.n===1?'y needs':'ies need'} a look</span><span class="muted">${DUP.nDup?DUP.nDup+' entered twice (same bill / invoice no + item + rate) — ✕ the extra one':''}${DUP.nDup&&DUP.nColl?' · ':''}${DUP.nColl?DUP.nColl+' on one invoice share ONE Item Master name at different landed rates — two different BEVCO products mapped onto the same name (e.g. Old No. 7 and Gentleman Jack); give each its own':''}${(DUP.nDup||DUP.nColl)&&DUP.n>DUP.nDup+DUP.nColl?' · ':''}${DUP.n>DUP.nDup+DUP.nColl?(DUP.n-DUP.nDup-DUP.nColl)+' with the same day · item · qty and no bill no':''}.</span>${DUP.nColl?`<button class="btn btn-gold btn-sm" onclick="recvCollFix()">🔧 Fix names</button>`:''}<button class="btn btn-sm" style="background:var(--${DUP.nDup?'red':'amber'});color:#fff;border-color:transparent" onclick="recvTab('dup')">Show them</button></div></div>`:''}
+    <div class="tabs">${ft('all','All ('+receivedStock.length+')')}${ft('ok','✅ Matched')}${ft('un','🔴 Unmatched ('+unmatched+')')}${DUP.n?ft('dup','⚠ Duplicates ('+DUP.n+')'):''}<span class="tabsep"></span>${fs('all','Both')}${fs('bevco','🧾 BEVCO ('+nBev+' · ₹ '+fmt(Math.round(bevVal))+')')}${fs('cash','💵 Cash ('+nCash+' · ₹ '+fmt(Math.round(cashVal))+')')}${rvSelBarHtml()}</div>
     <div class="card barinv recvtbl"><div class="card-head" style="flex-wrap:wrap;gap:8px"><div><h3>Purchase Register</h3><p>${rows.length} shown${iq.rv?' (filtered)':''}${flat?'':' · grouped by invoice'}</p></div>
       <div class="search" style="width:280px">🔎<input id="searchBox" placeholder="Search item / invoice / bill no…" value="${esc(iq.rv||'')}" oninput="isearch('rv',this.value)" title="Matches the item name, the invoice / bill number (or its last part) and the shop"></div></div>
       <div class="table-wrap" style="max-height:540px;overflow-y:auto"><table class="tbl rawhead">
-      <thead><tr><th style="width:124px">Date</th><th style="width:150px">Source · Invoice / Bill No</th><th>Item</th><th style="width:150px">Group / Match</th><th class="right" style="width:76px">Bottles</th><th class="right" style="width:66px">MRP ₹</th><th class="right nowrap" style="width:96px">Landing ₹/bot</th><th class="right nowrap" style="width:118px">Landing Amount ₹</th><th style="width:110px"></th></tr></thead>
+      <thead><tr><th style="width:34px"><input type="checkbox" id="rvSelAll" class="selcb" ${shownN&&shownSel===shownN?'checked':''} title="Select all shown" onchange="rvSelAll(this.checked)"></th><th style="width:124px">Date</th><th style="width:150px">Source · Invoice / Bill No</th><th>Item</th><th style="width:150px">Group / Match</th><th class="right" style="width:76px">Bottles</th><th class="right" style="width:66px">MRP ₹</th><th class="right nowrap" style="width:96px">Landing ₹/bot</th><th class="right nowrap" style="width:118px">Landing Amount ₹</th><th style="width:110px"></th></tr></thead>
       <tbody>${body}</tbody>${rawNamesDatalist()}
       <tfoot>${(()=>{ const sb=rows.filter(x=>recvSrc(x.r)==='bevco'), sc=rows.filter(x=>recvSrc(x.r)==='cash'); if(!sb.length||!sc.length) return '';
-        const line=(lbl,arr)=>`<tr class="lrsub rvsplit"><td colspan="4" class="right">${lbl}</td><td class="num">+${fmt(arr.reduce((a,x)=>a+fnum(x.r.qty),0))}</td><td colspan="2"></td><td class="num">₹ ${fmt(Math.round(arr.reduce((a,x)=>a+recvVal(x.r),0)))}</td><td></td></tr>`;
-        return line('🧾 BEVCO',sb)+line('💵 Cash',sc); })()}<tr class="lrsub" style="position:sticky;bottom:0"><td colspan="4" class="right"><strong>${rows.some(x=>recvSrc(x.r)==='cash')&&rows.some(x=>recvSrc(x.r)==='bevco')?'GRAND TOTAL (BEVCO + Cash)':'TOTAL'}${rows.length!==receivedStock.length?' (shown)':''}</strong></td><td class="num"><strong class="lrsg ${rows.length?'plus':'zero'}">${rows.length?'+':''}${fmt(rows.reduce((a,x)=>a+fnum(x.r.qty),0))}</strong></td><td colspan="2" class="right muted" style="font-size:10.5px">landing amount</td><td class="num"><strong class="lrval">₹ ${fmt(Math.round(shownVal))}</strong></td><td></td></tr></tfoot>
+        const line=(lbl,arr)=>`<tr class="lrsub rvsplit"><td colspan="5" class="right">${lbl}</td><td class="num">+${fmt(arr.reduce((a,x)=>a+fnum(x.r.qty),0))}</td><td colspan="2"></td><td class="num">₹ ${fmt(Math.round(arr.reduce((a,x)=>a+recvVal(x.r),0)))}</td><td></td></tr>`;
+        return line('🧾 BEVCO',sb)+line('💵 Cash',sc); })()}<tr class="lrsub" style="position:sticky;bottom:0"><td colspan="5" class="right"><strong>${rows.some(x=>recvSrc(x.r)==='cash')&&rows.some(x=>recvSrc(x.r)==='bevco')?'GRAND TOTAL (BEVCO + Cash)':'TOTAL'}${rows.length!==receivedStock.length?' (shown)':''}</strong></td><td class="num"><strong class="lrsg ${rows.length?'plus':'zero'}">${rows.length?'+':''}${fmt(rows.reduce((a,x)=>a+fnum(x.r.qty),0))}</strong></td><td colspan="2" class="right muted" style="font-size:10.5px">landing amount</td><td class="num"><strong class="lrval">₹ ${fmt(Math.round(shownVal))}</strong></td><td></td></tr></tfoot>
       </table></div></div>`;
 };
 function setRecvLook(v){ pref.recvLook=v; bsv('pref',pref); route(); }
@@ -1326,7 +1330,55 @@ function cashInvConfirm(force){
   c.sumN+=added; c.sumAmt+=total; c.done++;
   if(c.queue.length){ cashInvNext(); } else { cashInv=null; closeModal(); route(); if(c.total>1) toast('All photos done', c.total+' photos · '+c.sumN+' cash entr'+(c.sumN===1?'y':'ies')+' · ₹ '+fmt(Math.round(c.sumAmt)), 'ok'); }
 }
-function delRecv(i){ confirmAsk('Delete this received-stock entry?', ()=>{ receivedStock.splice(i,1); bsv('recv',receivedStock); route(); toast('Deleted','Entry removed','err'); }); }
+function delRecv(i){ confirmAsk('Delete this received-stock entry?', ()=>{ receivedStock.splice(i,1); bsv('recv',receivedStock);
+  _rvSel.clear(); _rvSelLen=receivedStock.length;   /* every index after i has just moved */
+  route(); toast('Deleted','Entry removed','err'); }); }
+
+/* Purchase Register: tick rows (one invoice, or all shown) -> Delete selected (v2.105.0).
+   THE OTHER TWO LISTS KEY THEIR SET BY NAME; THIS ONE CANNOT. A purchase register holds the
+   same item over and over — the same bottle bought on four invoices is four entries — so an
+   entry's only identity is its index in receivedStock, which is exactly what delRecv(i) and
+   recvSetField(i,…) already use. Three things follow from that and none of them is optional:
+     · the delete runs HIGHEST INDEX FIRST, because splicing a low index first slides every
+       later one down by one and the second splice would then take the wrong row;
+     · _rvSelGuard() throws the whole selection away the moment receivedStock changes length
+       under it — an upload, a ✕, Clear All, a month roll — since those indices now point at
+       different entries. One guard at the top of the view covers every path;
+     · the tabs clear it too (recvTab / recvSrcTab): the rows behind a filter are not the rows
+       in front of it.
+   Ticking never re-renders — the bar updates in place, the way Item Master's does. */
+var _rvSel=new Set(), _rvSelLen=-1;
+function _rvSelGuard(){ if(_rvSelLen!==receivedStock.length){ _rvSel.clear(); _rvSelLen=receivedStock.length; } }
+function _rvSelSum(){ let q=0, v=0; _rvSel.forEach(k=>{ const r=receivedStock[+k]; if(r){ q+=fnum(r.qty); v+=recvVal(r); } });
+  return {n:_rvSel.size, q, v}; }
+function rvSelToggle(cb){ _selMany(_rvSel,[cb],cb.checked); rvSelSync(); }
+function rvSelAll(on){ _selMany(_rvSel,[...document.querySelectorAll('#view .rvsel')],on); document.querySelectorAll('#view .rvselg').forEach(x=>{ x.checked=on; }); rvSelSync(); }
+function rvSelGroup(cb){ const g=cb.getAttribute('data-g'); _selMany(_rvSel,[...document.querySelectorAll('#view .rvsel')].filter(x=>x.getAttribute('data-g')===g),cb.checked); rvSelSync(); }
+function rvSelClear(){ _rvSel.clear(); document.querySelectorAll('#view .rvsel, #view .rvselg, #rvSelAll').forEach(x=>{ x.checked=false; }); rvSelSync(); }
+function recvTab(k){ recvFilter=k; rvSelClear(); route(); }
+function recvSrcTab(k){ recvSrcF=k; rvSelClear(); route(); }
+/* the bar carries the BOTTLES and the ₹ as well as the count — this list is money, and what a
+   delete costs should be readable before the dialog, not only inside it. */
+function rvSelBarHtml(){ const s=_rvSelSum();
+  return `<span class="selbar" id="rvSelBar" style="${s.n?'':'display:none'}"><strong id="rvSelN">${s.n}</strong> selected<span class="muted" id="rvSelSum" style="font-size:11.5px">${s.n?fmt(s.q)+' btl · ₹ '+fmt(Math.round(s.v)):''}</span>`
+    +`<button class="btn btn-sm seldel" onclick="rvSelDelete()">🗑 Delete selected</button><button class="btn btn-sm" onclick="rvSelClear()">Clear</button></span>`; }
+function rvSelSync(){ const b=$('#rvSelBar'); if(!b) return; const s=_rvSelSum();
+  b.style.display=s.n?'':'none';
+  const n=$('#rvSelN'); if(n) n.textContent=s.n;
+  const m=$('#rvSelSum'); if(m) m.textContent=s.n?fmt(s.q)+' btl · ₹ '+fmt(Math.round(s.v)):''; }
+function rvSelDelete(){
+  const ix=[..._rvSel].map(Number).filter(i=>receivedStock[i]).sort((a,b)=>b-a);   /* HIGHEST FIRST */
+  if(!ix.length){ toast('Nothing selected','Tick the entries to remove first','err'); return; }
+  const s=_rvSelSum();
+  const list=ix.slice().sort((a,b)=>a-b).map(i=>{ const r=receivedStock[i];
+    return `${esc(r.date||'—')} · ${esc(r.item)} · ${fmt(fnum(r.qty))} btl${r.inv?' · '+esc(String(r.inv).split('/').slice(-3).join('/')):''}`; });
+  confirmAsk(`Delete <strong>${ix.length}</strong> purchase entr${ix.length===1?'y':'ies'} — <strong>${fmt(s.q)} bottles</strong>, <strong>₹ ${fmt(Math.round(s.v))}</strong> of landing amount?`
+    +`<span class="muted" style="display:block;font-size:11.5px;margin-top:5px">The Liquor Room's <strong>Received</strong> drops by those bottles, so its Closing drops with it — that is the point of deleting a purchase. The items themselves stay on the Item Master, the Liquor Room and Beverage Control, and the invoice stays in 📜 Invoices.</span>`
+    +`<span class="muted" style="display:block;font-size:11px;max-height:140px;overflow:auto;margin-top:6px">${list.join('<br>')}</span>`, ()=>{
+    ix.forEach(i=>receivedStock.splice(i,1));
+    bsv('recv',receivedStock); _rvSel.clear(); _rvSelLen=receivedStock.length;
+    route(); toast('Deleted', ix.length+' entr'+(ix.length===1?'y':'ies')+' removed from the Purchase Register','err'); });
+}
 
 /* ============================================================
    3) MR DETAIL — easy manual issue (date · item search · qty · auto group)

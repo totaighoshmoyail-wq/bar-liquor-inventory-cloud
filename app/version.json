@@ -1,5 +1,5 @@
 {
-  "version": "2.104.1",
-  "date": "2026-12-04",
-  "notes": "Sign-in page: the CLOUD BASED ERP badge no longer floats over the card. It was fixed to the window, so on any screen short enough to scroll — which is most of them once the card carries a message — the card slid underneath and the words landed on top of \"Sign in to access your Bar Liquor Inventory System\". It is now pinned to the top-right of the bar panel and scrolls with the page, so it can never cover what you are reading. Nothing else changed."
+  "version": "2.105.0",
+  "date": "2026-12-21",
+  "notes": "Tick and delete on the Purchase Register. Every entry now has a tick box, every invoice header has one that takes that whole invoice, and the head takes everything shown — the same way the Item Master and Beverage Control already work. The bar above the sheet says how many entries are ticked and, because this list is money, how many bottles and how much landing amount they come to. The dialog lists every entry by date, item and bottles before it asks, and says plainly that the Liquor Room’s Received drops by those bottles so its Closing drops with it, while the items themselves stay on the Item Master, the Liquor Room and Beverage Control and the invoice stays in the invoice register."
 }
