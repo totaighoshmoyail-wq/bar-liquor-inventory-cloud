@@ -656,6 +656,11 @@ function recvVal(r){ return fnum(r&&r.qty)*recvLand(r); }
 function recvSetLand(i,v){ const r=receivedStock[i]; if(!r) return;   // edits THIS entry's rate only — the Item Master rate stays the client's
   if(v===''||v==null){ delete r.land; } else r.land=fnum(v);
   _recvRateDrop(); bsv('recv',receivedStock); route(); }
+/* A purchase register reads in DATE order, never in upload order (client 2026-12-21: "AME AGE PORE
+   UPLOAD KORLAU JANO DATE WISH MENTAIN HOY"). A blank or malformed date sorts LAST, so an entry still
+   waiting for its date is at the bottom where it can be seen, not silently first. */
+function rvDateKey(r){ const d=String((r&&r.date)||'').trim(); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '9999-12-31'; }
+
 VIEWS.received = () => {
   _rvSelGuard();   /* a selection made against a different list is dropped — see _rvSel */
   const total=receivedStock.reduce((a,r)=>a+fnum(r.qty),0);
@@ -666,6 +671,14 @@ VIEWS.received = () => {
     if(iq.rv){ const q=norm(iq.rv); if(!(norm(x.r.item)+' '+norm(x.r.inv||'')+' '+norm(x.r.shop||'')).includes(q)) return false; }   // item, invoice / bill no, or shop
     if(recvSrcF!=='all' && recvSrc(x.r)!==recvSrcF) return false;
     return recvFilter==='all'||(recvFilter==='ok'&&ok)||(recvFilter==='un'&&!ok)||(recvFilter==='dup'&&!!DUP.info[x.i]); });
+  /* DATE ORDER, AND IT IS THE DISPLAY LIST THAT IS SORTED — receivedStock is NEVER reordered, because an
+     entry's identity on this page IS its index in that array (delRecv(i) / recvSetField(i,…) / _rvSel, v2.105.0);
+     x.i travels with the row, so every index stays pointing at the same entry. The sort is STABLE, so two
+     entries on the same date keep the order they were entered in. And because the invoice groups below are
+     created in first-seen order, date-sorting the rows date-orders the INVOICES too, each one sitting at its
+     earliest date — no second sort is needed. The Excel export has sorted this way since it was written
+     (reportAoa 'recv'); this is the screen catching up with it. */
+  rows.sort((a,b)=>rvDateKey(a.r).localeCompare(rvDateKey(b.r)));
   const bevVal=receivedStock.filter(r=>recvSrc(r)==='bevco').reduce((a,r)=>a+recvVal(r),0), cashVal=totalVal-bevVal;
   const nCash=receivedStock.filter(r=>recvSrc(r)==='cash').length, nBev=receivedStock.length-nCash;
   // one sheet row — same figures as before (qty, MRP, landing ₹/bot, qty × landing), royal styling only
@@ -801,10 +814,10 @@ VIEWS.received = () => {
     ${royalHtml}
     ${DUP.n?`<div class="card noprint" style="margin-bottom:10px;border-color:var(--${DUP.nDup||DUP.n>DUP.nColl?'red':'amber'})"><div class="card-body" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:9px 14px;font-size:12px"><span style="color:var(--${DUP.nDup?'red':'amber'});font-weight:700">⚠ ${DUP.n} entr${DUP.n===1?'y needs':'ies need'} a look</span><span class="muted">${DUP.nDup?DUP.nDup+' entered twice (same bill / invoice no + item + rate) — ✕ the extra one':''}${DUP.nDup&&DUP.nColl?' · ':''}${DUP.nColl?DUP.nColl+' on one invoice share ONE Item Master name at different landed rates — two different BEVCO products mapped onto the same name (e.g. Old No. 7 and Gentleman Jack); give each its own':''}${(DUP.nDup||DUP.nColl)&&DUP.n>DUP.nDup+DUP.nColl?' · ':''}${DUP.n>DUP.nDup+DUP.nColl?(DUP.n-DUP.nDup-DUP.nColl)+' with the same day · item · qty and no bill no':''}.</span>${DUP.nColl?`<button class="btn btn-gold btn-sm" onclick="recvCollFix()">🔧 Fix names</button>`:''}<button class="btn btn-sm" style="background:var(--${DUP.nDup?'red':'amber'});color:#fff;border-color:transparent" onclick="recvTab('dup')">Show them</button></div></div>`:''}
     <div class="tabs">${ft('all','All ('+receivedStock.length+')')}${ft('ok','✅ Matched')}${ft('un','🔴 Unmatched ('+unmatched+')')}${DUP.n?ft('dup','⚠ Duplicates ('+DUP.n+')'):''}<span class="tabsep"></span>${fs('all','Both')}${fs('bevco','🧾 BEVCO ('+nBev+' · ₹ '+fmt(Math.round(bevVal))+')')}${fs('cash','💵 Cash ('+nCash+' · ₹ '+fmt(Math.round(cashVal))+')')}${rvSelBarHtml()}</div>
-    <div class="card barinv recvtbl"><div class="card-head" style="flex-wrap:wrap;gap:8px"><div><h3>Purchase Register</h3><p>${rows.length} shown${iq.rv?' (filtered)':''}${flat?'':' · grouped by invoice'}</p></div>
+    <div class="card barinv recvtbl"><div class="card-head" style="flex-wrap:wrap;gap:8px"><div><h3>Purchase Register</h3><p>${rows.length} shown${iq.rv?' (filtered)':''}${flat?'':' · grouped by invoice'} · <span style="color:var(--gold)">date order</span></p></div>
       <div class="search" style="width:280px">🔎<input id="searchBox" placeholder="Search item / invoice / bill no…" value="${esc(iq.rv||'')}" oninput="isearch('rv',this.value)" title="Matches the item name, the invoice / bill number (or its last part) and the shop"></div></div>
       <div class="table-wrap" style="max-height:540px;overflow-y:auto"><table class="tbl rawhead">
-      <thead><tr><th style="width:34px"><input type="checkbox" id="rvSelAll" class="selcb" ${shownN&&shownSel===shownN?'checked':''} title="Select all shown" onchange="rvSelAll(this.checked)"></th><th style="width:124px">Date</th><th style="width:150px">Source · Invoice / Bill No</th><th>Item</th><th style="width:150px">Group / Match</th><th class="right" style="width:76px">Bottles</th><th class="right" style="width:66px">MRP ₹</th><th class="right nowrap" style="width:96px">Landing ₹/bot</th><th class="right nowrap" style="width:118px">Landing Amount ₹</th><th style="width:110px"></th></tr></thead>
+      <thead><tr><th style="width:34px"><input type="checkbox" id="rvSelAll" class="selcb" ${shownN&&shownSel===shownN?'checked':''} title="Select all shown" onchange="rvSelAll(this.checked)"></th><th style="width:124px" title="The register is always in date order, oldest first — whatever order the entries were uploaded or typed in. Two entries on the same date keep the order they were entered. An entry with no date yet sits at the bottom.">Date <span style="color:var(--gold);font-weight:700">↑</span></th><th style="width:150px">Source · Invoice / Bill No</th><th>Item</th><th style="width:150px">Group / Match</th><th class="right" style="width:76px">Bottles</th><th class="right" style="width:66px">MRP ₹</th><th class="right nowrap" style="width:96px">Landing ₹/bot</th><th class="right nowrap" style="width:118px">Landing Amount ₹</th><th style="width:110px"></th></tr></thead>
       <tbody>${body}</tbody>${rawNamesDatalist()}
       <tfoot>${(()=>{ const sb=rows.filter(x=>recvSrc(x.r)==='bevco'), sc=rows.filter(x=>recvSrc(x.r)==='cash'); if(!sb.length||!sc.length) return '';
         const line=(lbl,arr)=>`<tr class="lrsub rvsplit"><td colspan="5" class="right">${lbl}</td><td class="num">+${fmt(arr.reduce((a,x)=>a+fnum(x.r.qty),0))}</td><td colspan="2"></td><td class="num">₹ ${fmt(Math.round(arr.reduce((a,x)=>a+recvVal(x.r),0)))}</td><td></td></tr>`;
@@ -4754,7 +4767,9 @@ function reportAoa(id){
     a.push(['TOTAL','','',Math.round(tO*100)/100,tR,tI,Math.round(tC*100)/100,Math.round(tV)]); return a; }
   if(id==='recv'){ const a=meta(['Date','Item','Group','Qty','Landing ₹/bot','Value ₹','Invoice','Source']);
     let tq=0,tv=0, bq=0,bv=0, cq=0,cv=0;
-    receivedStock.slice().sort((x,y)=>String(x.date).localeCompare(String(y.date))).forEach(r=>{
+    /* the SAME key the screen uses (rvDateKey), or the two disagree on an entry with no date yet:
+       String('') sorts BEFORE every real date, so the export used to put it first while the sheet puts it last. */
+    receivedStock.slice().sort((x,y)=>rvDateKey(x).localeCompare(rvDateKey(y))).forEach(r=>{
       const m=recvLand(r), q=fnum(r.qty), v=q*m, cash=recvSrc(r)==='cash'; tq+=q; tv+=v; if(cash){ cq+=q; cv+=v; } else { bq+=q; bv+=v; }
       a.push([r.date,r.item,r.group||'',q,m||'',Math.round(v),r.inv?String(r.inv).split('/').slice(-3).join('/'):'',cash?'Cash':'BEVCO']); });
     if(cq&&bq){ a.push(['BEVCO TOTAL','','',bq,'',Math.round(bv),'','']); a.push(['CASH TOTAL','','',cq,'',Math.round(cv),'','']); }

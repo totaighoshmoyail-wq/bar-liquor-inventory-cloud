@@ -1,5 +1,5 @@
 {
-  "version": "2.105.0",
+  "version": "2.106.0",
   "date": "2026-12-21",
-  "notes": "Tick and delete on the Purchase Register. Every entry now has a tick box, every invoice header has one that takes that whole invoice, and the head takes everything shown — the same way the Item Master and Beverage Control already work. The bar above the sheet says how many entries are ticked and, because this list is money, how many bottles and how much landing amount they come to. The dialog lists every entry by date, item and bottles before it asks, and says plainly that the Liquor Room’s Received drops by those bottles so its Closing drops with it, while the items themselves stay on the Item Master, the Liquor Room and Beverage Control and the invoice stays in the invoice register."
+  "notes": "The Purchase Register now reads in date order, oldest first, whatever order the entries were uploaded or typed in. Upload a December invoice and then an older November one and the November entries take their proper place above it — the invoices themselves are ordered by their date too, each sitting at its earliest one. Two entries on the same date keep the order they were entered. An entry whose date has not been filled in yet sits at the bottom where it can be seen. Correcting a wrong date moves that entry, and its invoice, straight away. The Excel download and the sheet on screen now agree row for row."
 }
