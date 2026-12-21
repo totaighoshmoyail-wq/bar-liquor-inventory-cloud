@@ -1509,7 +1509,7 @@ VIEWS.mrdetail = () => {
         <button class="btn btn-sm" onclick="mrImportModal()" title="Bulk add from Excel / CSV or copy-paste lines">📂 Excel / Paste</button>
         <button class="btn btn-sm" onclick="openPhotoRecv()">📷 Photo</button>
         <button class="btn btn-sm" onclick="expReport('mrd','xlsx')" title="Download this sheet as Excel">📊 Excel</button>
-        <button class="btn btn-sm" onclick="printSheet('mrd')" title="Clean print of this sheet — Save as PDF from the dialog">🖨 Print</button>${mrDetail.length?`<button class="btn btn-danger btn-sm" onclick="clearAllMr()" title="Delete every issue in the register — the Liquor Room's Issued drops to nothing and its Closing rises by the same bottles. Asks first.">🗑️ Clear All</button>`:''}</div></div>
+        <button class="btn btn-sm" onclick="printSheet('mrd')" title="Clean print of this sheet — Save as PDF from the dialog">🖨 Print</button><button class="btn btn-danger btn-sm" onclick="clearAllMr()" title="Delete every issue in the register — the Liquor Room's Issued drops to nothing and its Closing rises by the same bottles. Asks first.">🗑️ Clear All</button></div></div>
     ${mrWinHtml()}
     <div class="card lrflow mrflow">
       <div class="lrf-head"><div class="t">Bar Stock Issue</div><div class="f">Issue Amount <b>=</b> Bottles issued <b>×</b> Landing ₹/bottle <span class="p">· Liquor Room → Bar · every date${mspan?' · '+esc(mspan):''}</span></div></div>
@@ -5903,10 +5903,18 @@ function moCounts(){
   tallyItems.forEach(t=>{ const iv=invGet(t.name);
     const hasC=!(iv.closeBL==null||iv.closeBL===''), hasO=!(iv.openBL==null||iv.openBL==='');
     if(hasC) bcCarry++; else if(hasO) bcNone++; });
+  /* the items that would carry a MINUS into the new month. A shelf cannot hold minus bottles: a negative
+     closing means the records say more went out than was ever in the room — an issue typed twice, a purchase
+     not entered yet, or a receive name that does not match, so the purchase landed on another item. Carrying
+     it forward makes every figure of the new month wrong too, which is what the client hit (2026-12-21). */
+  const lrNeg=[];
   rawData.forEach(r=>{ const c=fnum(invGet(r.item).lrOpen)+receivedForItem(r.item)-issuedForItem(r.item);
+    if(c<0) lrNeg.push({item:r.item, c:Math.round(c*1000)/1000});
     if(c){ lrN++; lrBtl+=c; } });
+  lrNeg.sort((a,b)=>a.c-b.c);
+  const lrNegBtl=Math.round(lrNeg.reduce((a,x)=>a+x.c,0)*1000)/1000;
   let au=0; try{ au=(JSON.parse(localStorage.getItem(CO_PREFIX+'audit')||'[]')).length; }catch(e){}
-  return {bcCarry, bcNone, lrN, lrBtl:Math.round(lrBtl*1000)/1000,
+  return {bcCarry, bcNone, lrN, lrBtl:Math.round(lrBtl*1000)/1000, lrNeg, lrNegBtl,
     recv:receivedStock.length, rq:receivedStock.reduce((a,r)=>a+(+r.qty||0),0),
     mr:mrDetail.length,       mq:mrDetail.reduce((a,r)=>a+(+r.qty||0),0),
     pos:posData.length,       pq:posData.reduce((a,p)=>a+(+p.qty||0),0),
@@ -5921,7 +5929,9 @@ function moStartModal(){
     <div class="k k3">
       ${card('Beverage Control', fmt(C.bcCarry), 'closings become the new opening', 'gold')}
       ${card('Liquor Room', fmt(C.lrN), fmt(C.lrBtl)+' btl in hand become the opening', 'gold')}
-      ${card('Period', period.from+' → '+period.to, 'left exactly where you set it')}
+      ${C.lrNeg.length
+        ? card('⚠ Below zero', fmt(C.lrNeg.length), fmt(Math.abs(C.lrNegBtl))+' btl short — see below', 'red')
+        : card('Period', period.from+' → '+period.to, 'left exactly where you set it')}
     </div>
     <div class="w">This is the month roll: <strong>what you counted becomes what you start with</strong>, and this month's entries are cleared so the new month is empty. Everything below is saved into 🗂 History first, and <strong>↩ Put it back</strong> undoes the whole thing.</div>
     <div class="smsec"><div class="smsh">🧹 <strong>Cleared for the new month</strong> <span class="muted">this month's entries — not your brands</span></div>
@@ -5932,13 +5942,22 @@ function moStartModal(){
         ${row('📊','POS sale rows', C.pos, 'rows', C.pq?fmt(C.pq)+' sold — Sale, Variance and the Error Queue empty with them':'')}
         ${row('📝','Audit log', C.audit, 'lines', 'who changed what')}
       </tbody></table></div>
+    ${C.lrNeg.length?`<div class="smsec" style="border-color:var(--red)">
+      <div class="smsh" style="color:var(--red)">⚠ <strong>${fmt(C.lrNeg.length)} item${C.lrNeg.length===1?'':'s'} in the Liquor Room ${C.lrNeg.length===1?'is':'are'} below zero</strong> <span class="muted">more went out than was ever in the room</span></div>
+      <div class="muted" style="font-size:11.5px;line-height:1.8">A shelf cannot hold minus bottles, so this is a record that needs fixing, not a stock figure — usually <strong>an issue typed twice</strong>, <strong>a purchase not entered yet</strong>, or <strong>a receive name that does not match</strong>, so the purchase landed on another item. <strong>Carry the minus forward and every figure of the new month is wrong too.</strong></div>
+      <table class="tbl"><tbody>${C.lrNeg.slice(0,12).map(x=>`<tr><td class="lrname">${esc(x.item)}</td><td class="num"><strong style="color:var(--red)">${fmt(x.c)}</strong><small class="muted"> btl</small></td></tr>`).join('')}${C.lrNeg.length>12?`<tr><td colspan="2" class="muted" style="font-size:11px">… and ${fmt(C.lrNeg.length-12)} more</td></tr>`:''}</tbody></table>
+      <label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;cursor:pointer">
+        <input type="checkbox" id="moCarryNeg" style="margin-top:3px">
+        <span style="font-size:11.5px">Carry the minus forward anyway <span class="muted">— leave it ticked off and ${C.lrNeg.length===1?'this item starts':'these items start'} the new month at <strong>0</strong>, which is what a counted shelf would say. Either way the old figures are kept in 🗂 History and <strong>↩ Put it back</strong> restores them.</span></span></label>
+      <div class="muted" style="font-size:11px;margin-top:6px">Rather fix the cause first? <strong>Cancel</strong>, then look at these items on the Liquor Room or the Issue Register.</div>
+    </div>`:''}
     <div class="smsec"><div class="smsh">✔ <strong>Kept, untouched</strong></div>
       <div class="muted" style="font-size:11.5px;line-height:1.9">Every brand, category and unit · the POS aliases and cocktail recipes · the Item Master and its rates · the Landing Cost File · your company settings — and the ${fmt(C.months)} month${C.months===1?'':'s'} already in 🗂 History.${C.bcNone?` <strong>${fmt(C.bcNone)} brand${C.bcNone===1?' has':'s have'} no Closing typed</strong>, so ${C.bcNone===1?'its':'their'} Opening stays exactly as it is.`:''}</div></div>
     <div class="muted" style="font-size:11px;margin-top:8px">Not a new month — just want your workbook's figures back? <button class="btn btn-sm" onclick="closeModal();setTimeout(invFixRun,120)">🔄 Sheet match</button></div></div>`,
     `<button class="btn" onclick="closeModal()">Cancel</button>
-     <button class="btn btn-danger" onclick="moStartDo()">📅 Yes — start the new month</button>`);
+     <button class="btn btn-danger" onclick="moStartDo(!!(document.getElementById('moCarryNeg')&&document.getElementById('moCarryNeg').checked))">📅 Yes — start the new month</button>`);
 }
-function moStartDo(){
+function moStartDo(carryNeg){
   const C=moCounts(), np=moNextPeriod(), oldP={from:period.from, to:period.to};
   const G=calcGrandTotals(), totalC=G.totalC, totalS=G.totalS;
   let D=null; try{ D=biRoyalData(); }catch(e){}
@@ -5956,7 +5975,13 @@ function moStartDo(){
   try{ bsv('months',months); }catch(e){ toast('Storage full','Delete an old month from 🗂 History first','err'); return; }
   /* the Liquor Room's closing is Opening + Received − Issued, so it is worked out HERE,
      while the purchases and the issues are still on the device */
-  const lrNew={}; rawData.forEach(r=>{ lrNew[norm(r.item)]=fnum(invGet(r.item).lrOpen)+receivedForItem(r.item)-issuedForItem(r.item); });
+  const lrNew={}; const lrZeroed=[];
+  rawData.forEach(r=>{ let c=fnum(invGet(r.item).lrOpen)+receivedForItem(r.item)-issuedForItem(r.item);
+    /* a shelf cannot hold minus bottles — unless they asked for the arithmetic, a negative starts at 0 and
+       is NAMED afterwards. Nothing is lost: the pre-roll invData is in the snapshot above, so ↩ Put it back
+       restores the minus exactly as it was. */
+    if(c<0 && !carryNeg){ lrZeroed.push({item:r.item, c:Math.round(c*1000)/1000}); c=0; }
+    lrNew[norm(r.item)]=c; });
   const nd=JSON.parse(JSON.stringify(invData));
   Object.keys(nd).forEach(k=>{ const e=nd[k];
     if(e.closeBL!=null && e.closeBL!=='') e.openBL=e.closeBL;
@@ -5977,9 +6002,10 @@ function moStartDo(){
   invalidateCalcCache();
   closeModal(); location.hash='#dashboard'; route();
   toast('New month started', 'openings carried · the entries cleared · the period is yours to set','ok');
-  setTimeout(function(){ moDoneModal(mid, C, oldP, np); }, 280);
+  setTimeout(function(){ moDoneModal(mid, C, oldP, np, lrZeroed, !!carryNeg); }, 280);
 }
-function moDoneModal(mid, C, oldP, np){
+function moDoneModal(mid, C, oldP, np, lrZeroed, carriedNeg){
+  lrZeroed=lrZeroed||[];
   const card=(l,v,s,cls)=>`<div class="c"><div class="l">${l}</div><div class="v ${cls||''}">${v}</div><div class="s">${s}</div></div>`;
   modal('✅ The new month is open', `<div class="bevxl">
     <div class="k k3">
@@ -5987,6 +6013,9 @@ function moDoneModal(mid, C, oldP, np){
       ${card('Carried up', fmt(C.bcCarry)+' + '+fmt(C.lrN), 'Beverage Control + Liquor Room openings', 'gold')}
       ${card('Cleared', fmt(C.recv+C.mr+C.pos), 'purchase · issue · POS rows')}
     </div>
+    ${(lrZeroed.length||(carriedNeg&&C.lrNeg.length))?`<div class="w" style="border-color:var(--red)">${carriedNeg
+      ? `⚠ <strong>${fmt(C.lrNeg.length)} item${C.lrNeg.length===1?'':'s'} carried a minus</strong> into this month, as you chose — ${fmt(Math.abs(C.lrNegBtl))} bottles short in total. Those figures stay wrong until the cause is fixed.`
+      : `ℹ <strong>${fmt(lrZeroed.length)} item${lrZeroed.length===1?'':'s'} started at 0</strong> instead of a minus (${fmt(Math.abs(lrZeroed.reduce((a,x)=>a+x.c,0)))} bottles were unaccounted for): ${lrZeroed.slice(0,6).map(x=>esc(x.item)+' '+fmt(x.c)).join(' · ')}${lrZeroed.length>6?' · +'+(lrZeroed.length-6)+' more':''}. Worth finding out why — a double issue, a missing purchase, or a receive name that does not match.`}</div>`:''}
     <div class="w">Set the period to the new month when you are ready — 🗓️ PERIOD on Beverage Control, and a clone page keeps its own. Count the bar at the end of THIS month and type it into the Closing column — until then Consumption reads the whole opening, which is normal at the start of a month.</div>
     <div class="muted" style="font-size:11.5px">Everything that was cleared is saved in 🗂 History as <strong>${esc(oldP.from)} → ${esc(oldP.to)}</strong> — its closing reports can still be downloaded from there at any time.</div></div>`,
     `<button class="btn btn-sm" onclick="closingReports('${mid}')">📊 Closing reports</button>
