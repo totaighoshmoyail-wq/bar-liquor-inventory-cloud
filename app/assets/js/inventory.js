@@ -656,10 +656,11 @@ function recvVal(r){ return fnum(r&&r.qty)*recvLand(r); }
 function recvSetLand(i,v){ const r=receivedStock[i]; if(!r) return;   // edits THIS entry's rate only — the Item Master rate stays the client's
   if(v===''||v==null){ delete r.land; } else r.land=fnum(v);
   _recvRateDrop(); bsv('recv',receivedStock); route(); }
-/* A purchase register reads in DATE order, never in upload order (client 2026-12-21: "AME AGE PORE
-   UPLOAD KORLAU JANO DATE WISH MENTAIN HOY"). A blank or malformed date sorts LAST, so an entry still
-   waiting for its date is at the bottom where it can be seen, not silently first. */
-function rvDateKey(r){ const d=String((r&&r.date)||'').trim(); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '9999-12-31'; }
+/* ONE date rule for BOTH registers — Purchase (v2.106.0) and the Issue Register (v2.107.0). A register reads
+   in DATE order, never in the order things were uploaded or typed (client: "AME AGE PORE UPLOAD KORLAU JANO
+   DATE WISH MENTAIN HOY"). A blank or malformed date sorts LAST, so an entry still waiting for its date sits
+   at the bottom where it can be seen, not silently first. Named for the registers, not for one of them. */
+function regDateKey(r){ const d=String((r&&r.date)||'').trim(); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '9999-12-31'; }
 
 VIEWS.received = () => {
   _rvSelGuard();   /* a selection made against a different list is dropped — see _rvSel */
@@ -678,7 +679,7 @@ VIEWS.received = () => {
      created in first-seen order, date-sorting the rows date-orders the INVOICES too, each one sitting at its
      earliest date — no second sort is needed. The Excel export has sorted this way since it was written
      (reportAoa 'recv'); this is the screen catching up with it. */
-  rows.sort((a,b)=>rvDateKey(a.r).localeCompare(rvDateKey(b.r)));
+  rows.sort((a,b)=>regDateKey(a.r).localeCompare(regDateKey(b.r)));
   const bevVal=receivedStock.filter(r=>recvSrc(r)==='bevco').reduce((a,r)=>a+recvVal(r),0), cashVal=totalVal-bevVal;
   const nCash=receivedStock.filter(r=>recvSrc(r)==='cash').length, nBev=receivedStock.length-nCash;
   // one sheet row — same figures as before (qty, MRP, landing ₹/bot, qty × landing), royal styling only
@@ -1508,7 +1509,7 @@ VIEWS.mrdetail = () => {
         <button class="btn btn-sm" onclick="mrImportModal()" title="Bulk add from Excel / CSV or copy-paste lines">📂 Excel / Paste</button>
         <button class="btn btn-sm" onclick="openPhotoRecv()">📷 Photo</button>
         <button class="btn btn-sm" onclick="expReport('mrd','xlsx')" title="Download this sheet as Excel">📊 Excel</button>
-        <button class="btn btn-sm" onclick="printSheet('mrd')" title="Clean print of this sheet — Save as PDF from the dialog">🖨 Print</button></div></div>
+        <button class="btn btn-sm" onclick="printSheet('mrd')" title="Clean print of this sheet — Save as PDF from the dialog">🖨 Print</button>${mrDetail.length?`<button class="btn btn-danger btn-sm" onclick="clearAllMr()" title="Delete every issue in the register — the Liquor Room's Issued drops to nothing and its Closing rises by the same bottles. Asks first.">🗑️ Clear All</button>`:''}</div></div>
     ${mrWinHtml()}
     <div class="card lrflow mrflow">
       <div class="lrf-head"><div class="t">Bar Stock Issue</div><div class="f">Issue Amount <b>=</b> Bottles issued <b>×</b> Landing ₹/bottle <span class="p">· Liquor Room → Bar · every date${mspan?' · '+esc(mspan):''}</span></div></div>
@@ -1528,7 +1529,7 @@ VIEWS.mrdetail = () => {
     ${mrFindPanel()}
     ${(()=>{ const lay=pageLay('mrdetail');
       const defCard=`<div class="card barinv laydense mrtbl"><div class="card-head" style="flex-wrap:wrap;gap:8px 14px"><div><h3>Issue Register</h3><p>All issues, Liquor Room → Bar · last column = that item's Liquor-Room stock <em>now</em> · search by date, group or item</p></div>
-      <div class="flex gap-8 items-center" style="flex-wrap:wrap">${mrRegFilterHtml()}${layDrop('mrdetail')}${mrDetail.length?`<button class="btn btn-danger btn-sm" onclick="clearAllMr()">🗑 Clear All</button>`:''}</div></div>
+      <div class="flex gap-8 items-center" style="flex-wrap:wrap">${mrRegFilterHtml()}${layDrop('mrdetail')}</div></div>
       <div id="mrDupCard">${mrDupCardHtml()}</div>
       <div class="table-wrap" style="max-height:460px;overflow-y:auto"><table class="tbl">
       <thead><tr><th style="width:96px">Date</th><th style="width:104px" title="Where this issue came from — click a chip to switch">Source</th><th style="width:150px">Group</th><th>Item</th><th class="right" style="width:84px">Issued</th><th class="right" style="width:104px">Amount ₹</th><th class="right nowrap" style="width:118px" title="Opening + Received − Issued, as it stands now">In Liquor Room</th><th style="width:46px"></th></tr></thead>
@@ -1541,7 +1542,7 @@ VIEWS.mrdetail = () => {
       const grp=Object.keys(byG).sort().map(k=>({ id:k, title:k, sub:`${byG[k].length} issues`,
         right:`<span class="num gold" style="font-weight:700">${fmt(byG[k].reduce((a,x)=>a+fnum(x.r.qty),0))}</span>`,
         detail: byG[k].map(x=>`<div class="flex between items-center" style="padding:4px 0;border-bottom:1px solid var(--border-soft);font-size:12px;gap:8px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis"><span class="muted">${x.r.date||'—'}</span> ${x.r.item}</span><span class="nowrap"><strong>${x.r.qty}</strong> <button class="btn btn-danger btn-sm" onclick="delMr(${x.i})">✕</button></span></div>`).join('') }));
-      return `<div class="card-head" style="padding:0 0 8px 0;border:none"><div><h3>Saved Issues</h3></div><div class="flex gap-8 items-center">${layDrop('mrdetail')}${mrDetail.length?`<button class="btn btn-danger btn-sm" onclick="clearAllMr()">🗑 Clear All</button>`:''}</div></div>`+renderLay('mrdetail',lay,grp,{listTitle:'Groups'});
+      return `<div class="card-head" style="padding:0 0 8px 0;border:none"><div><h3>Saved Issues</h3></div><div class="flex gap-8 items-center">${layDrop('mrdetail')}</div></div>`+renderLay('mrdetail',lay,grp,{listTitle:'Groups'});
     })()}`;
 };
 /* ---- Issue Register search & check (v2.49.1) — client: "issue hobar por date, group, item-wise register search & check
@@ -1593,6 +1594,11 @@ function mrRegIdx(){ const q=norm(_mrf.q), g=norm(_mrf.grp), sf=_mrf.src; const 
     if(g && norm(grp)!==g) return;
     if(q && !(norm(r.item).includes(q) || norm(grp).includes(q) || String(r.date||'').includes(_mrf.q.trim()))) return;
     out.push(i); });
+  /* DATE ORDER, same rule and same reasoning as the Purchase register (v2.106.0): `out` holds INDICES into
+     mrDetail, and an issue's identity on this page IS that index (delMr(i) / mrSetField(i,…)), so sorting the
+     index list reorders what is DRAWN while every row keeps pointing at its own entry. mrDetail is untouched.
+     Stable, so two issues on the same date keep the order they were entered in. */
+  out.sort((a,b)=>regDateKey(mrDetail[a]).localeCompare(regDateKey(mrDetail[b])));
   return out; }
 function mrRegOn(){ return !!(_mrf.q.trim()||_mrf.from||_mrf.to||_mrf.grp||_mrf.dup||_mrf.src); }
 function mrRegHtml(){
@@ -1607,7 +1613,7 @@ function mrRegHtml(){
        keystroke used to re-point the issue at another item, and its datalist also swallowed ↑/↓. To move an
        issue to a different item: ✕ the line and enter it again on the Issue Slip. */
     return `<tr class="${ok?'':'row-alert'}${mrSrc(r)==='cash'?' rvcash':''}${dk==='dup'?' rvdup':''}">
-      <td class="nowrap"><input class="cell-input rvdate" type="date" value="${esc(r.date||'')}" title="Issue date — click to change" onchange="mrSetField(${i},'date',this.value)"></td>
+      <td class="nowrap"><input class="cell-input rvdate" type="date" value="${esc(r.date||'')}" title="Issue date — click to change. The register is always in date order, oldest first, whatever order the issues were entered; two on the same date keep their entry order, and an issue with no date sits at the bottom." onchange="mrSetField(${i},'date',this.value)"></td>
       <td class="nowrap">${mrSrcChip(r,i)}</td>
       <td class="nowrap">${ok?`<span class="pill gray">${esc(findRaw(r.item).group)}</span>`:redBadge()}${dupPill}</td>
       <td class="lrname"><span class="mritem" title="${esc(r.item)} — the name is fixed. To move this issue to another item, remove the line with ✕ and enter it again on the Issue Slip above.">${esc(r.item)}</span></td>
@@ -2265,6 +2271,66 @@ function lrWhenTxt(){ const f=lrFrom(); return f ? ('counted from '+esc(f)) : 'e
 function lrWhenTitle(){ const f=lrFrom();
   return f ? ('The month was closed on '+f+': that day’s count is the opening, and Received · Issued count only what is dated on or after it. Everything older is already inside the opening.')
            : 'The Liquor Room is the stock in hand, so Opening · Received · Issued · Closing count EVERY date — the whole month. The period above belongs to Beverage Control and the reports.'; }
+/* ---- 🗑️ Clear All on the Liquor Room (v2.107.0) ----------------------------------------------------
+   The client chose "the whole item list", with the consequence named in the question: the ITEM MASTER AND
+   THE LIQUOR ROOM ARE ONE LIST (rawData), so emptying one empties the other. That is not a cascade being
+   introduced — it is how those two pages have always shared a list; the rule fixed on 2026-09-18 is that
+   Beverage Control keeps its OWN brands, and that still holds here (tallyItems is not touched).
+   What is NOT deleted, and the dialog says each of these:
+     · the purchases and the issues  — those lines keep their names and show as "not in Item Master"
+     · every brand on Beverage Control / the Tally Sheet
+     · each item's typed Opening, rate and receive name (invData is keyed by NAME), so adding the same
+       name back brings its figures with it
+   And because this empties the Item Master, it is the one Clear All in the app that can be undone. */
+function lrClearBak(){ return bls('rawbak', null); }
+function lrClearCount(){
+  const n=rawData.length;
+  const held=rawData.filter(r=>{ try{ return _rawRefs(r.item).any; }catch(e){ return false; } }).length;
+  const open=rawData.reduce((a,r)=>a+fnum(invGet(r.item).lrOpen),0);
+  const grp=new Set(rawData.map(r=>r.group||'—')).size;
+  return {n, held, open, grp};
+}
+function lrClearAllAsk(){
+  if(!rawData.length){ toast('Empty','The Liquor Room has no items to clear','err'); return; }
+  const C=lrClearCount();
+  const nBrand=(typeof tallyItems!=='undefined'?tallyItems.length:0);
+  const list=rawData.slice(0,10).map(r=>esc(r.item)).join('<br>')+(C.n>10?'<br><span class="muted">… and '+(C.n-10)+' more</span>':'');
+  confirmAsk(
+     `<div class="bevxl"><div class="k k3">
+        <div class="c"><div class="l">Items removed</div><div class="v">${fmt(C.n)}</div><div class="s">in ${C.grp} group${C.grp===1?'':'s'}</div></div>
+        <div class="c"><div class="l">Opening on them</div><div class="v">${fmt(Math.round(C.open*100)/100)}</div><div class="s">bottles typed in</div></div>
+        <div class="c"><div class="l">Hold purchases / issues</div><div class="v">${fmt(C.held)}</div><div class="s">those lines are kept</div></div>
+      </div>
+      <p><strong>The Item Master empties with it.</strong> The Item Master and the Liquor Room have always been one list — removing an item from either removes it from both.</p>
+      <p class="muted" style="font-size:12px">Not touched: your <strong>${fmt(nBrand)}</strong> brands on Beverage Control and the Tally Sheet; your <strong>purchases</strong> and <strong>issues</strong>, whose lines keep their names and show as “not in Item Master” until the item is added back; and each item's typed Opening, rate and receive name, so adding the same name back brings its figures with it.</p>
+      <p style="color:var(--green);font-size:12px">↩ <strong>Put the items back</strong> appears on this page afterwards, so this one can be undone.</p>
+      <span class="muted" style="display:block;font-size:11px;max-height:120px;overflow:auto;margin-top:6px">${list}</span></div>`,
+    lrClearAllDo, {title:'🗑️ Clear the whole item list?', ok:'🗑️ Yes, clear all '+fmt(C.n)});
+}
+function lrClearAllDo(){
+  const C=lrClearCount();
+  bsv('rawbak', {t:Date.now(), n:C.n, rows:rawData.slice()});      /* the way back, written BEFORE anything goes */
+  const names=rawData.map(r=>r.item);
+  const gone=rawRemoveNames(names);
+  if(typeof _rdSel!=='undefined') _rdSel.clear();
+  route();
+  toast('Cleared', gone+' item'+(gone===1?'':'s')+' removed from the Liquor Room & Item Master — ↩ Put the items back is on the toolbar','err');
+}
+function lrClearAllUndo(){
+  const b=lrClearBak(); if(!b||!b.rows||!b.rows.length){ toast('Nothing to put back','No backup was found','err'); return; }
+  confirmAsk(`Put <strong>${fmt(b.rows.length)}</strong> item${b.rows.length===1?'':'s'} back on the Liquor Room & Item Master?`, ()=>{
+    rawData.length=0; b.rows.forEach(r=>rawData.push(r));
+    saveRaw(); invalidateCalcCache(); _bevIdx=null; _bevDupCache={ver:-1,list:null};
+    bsv('rawbak', null); route();
+    toast('Put back', b.rows.length+' items are on the Liquor Room & Item Master again','ok');
+  }, {title:'↩ Put the items back', ok:'↩ Put them back'});
+}
+function lrClearNoteHtml(){
+  const b=lrClearBak();
+  return rawData.length
+    ? `<button class="btn btn-danger btn-sm" onclick="lrClearAllAsk()" title="Delete every item from the Liquor Room. The Item Master empties with it — they are one list. Beverage Control keeps its brands, and your purchases and issues are kept. Asks first, and can be undone.">🗑️ Clear All</button>`
+    : (b&&b.rows&&b.rows.length ? `<button class="btn btn-sm" onclick="lrClearAllUndo()" title="Put the ${fmt(b.rows.length)} items back on the Liquor Room & Item Master">↩ Put the items back</button>` : '');
+}
 function lrRollNoteHtml(){
   const f=lrFrom(); if(!f) return '';
   const back=(function(){ try{ return !!JSON.parse(localStorage.getItem(CO_PREFIX+'lrbak')||'null'); }catch(e){ return false; } })();
@@ -2669,7 +2735,7 @@ VIEWS.liquorroom = () => {
   const headSel=smallSel('Head look — how the top section is drawn','setLrHead(this.value)',LR_HEADS,headLook);
   const fpill=(id,lbl,d)=>`<button class="lrpill ${lrFilter===id?'on':''}" onclick="lrFilter='${id}';route()">${d?`<i class="d ${d}"></i>`:''}${lbl}</button>`;
   const tools=`${periodBar(true)}<span class="lrnote noprint" title="${esc(lrWhenTitle())}">${lrFrom()?`counts <strong>from ${esc(lrFrom())}</strong> · the month before it is in the opening`:`counts <strong>every date</strong> · the period is for Beverage Control &amp; reports`}</span><span class="lrsep"></span>${fpill('all','All')}${fpill('instock','In Stock','g')}${fpill('zero','Zero','z')}${fpill('neg','Negative','r')}${smallSel('Blank / zero filter','lrBlank=this.value;route()',BLANK_OPTS,lrBlank)}${rdSelBarHtml()}
-      <button class="btn btn-sm" onclick="expReport('lroom','xlsx')" title="Download this sheet as Excel">📊 Excel</button><button class="btn btn-sm" onclick="printSheet('lroom')" title="Clean print of this sheet — Save as PDF from the dialog">🖨 Print</button>${invFixNoteHtml()}${lrRollNoteHtml()}`;
+      <button class="btn btn-sm" onclick="expReport('lroom','xlsx')" title="Download this sheet as Excel">📊 Excel</button><button class="btn btn-sm" onclick="printSheet('lroom')" title="Clean print of this sheet — Save as PDF from the dialog">🖨 Print</button>${lrClearNoteHtml()}${invFixNoteHtml()}${lrRollNoteHtml()}`;
   const tl=`<div class="tl noprint">${headSel}${smallSel('Premium look','setLrLook(this.value)',LOOK_OPTS,look)}${layDrop('liquorroom')}</div>`;
   // ① Royal Ledger — the .bcledger title + .bclh grid of the Beverage Control head, five columns, the .lrflow ring
   const shareCell=(v,c,hi)=>{ const p=pctOf(v); return `<div class="s${hi?' hi':''}">${p.toFixed(1)}%<span class="bar ${c}"><i style="width:${Math.min(100,p).toFixed(1)}%"></i></span></div>`; };
@@ -2707,7 +2773,7 @@ VIEWS.liquorroom = () => {
         <select class="input" style="width:auto;padding:6px 9px;font-size:12px" title="Premium look" onchange="setLrLook(this.value)">
           ${LOOK_OPTS.map(o=>`<option value="${o[0]}" ${look===o[0]?'selected':''}>${o[1]}</option>`).join('')}
         </select>
-        ${layDrop('liquorroom')}<button class="btn btn-sm" onclick="expReport('lroom','xlsx')" title="Download this sheet as Excel">📊 Excel</button><button class="btn btn-sm" onclick="printSheet('lroom')" title="Clean print of this sheet — Save as PDF from the dialog">🖨 Print</button></div></div>
+        ${layDrop('liquorroom')}<button class="btn btn-sm" onclick="expReport('lroom','xlsx')" title="Download this sheet as Excel">📊 Excel</button><button class="btn btn-sm" onclick="printSheet('lroom')" title="Clean print of this sheet — Save as PDF from the dialog">🖨 Print</button>${lrClearNoteHtml()}</div></div>
     ${periodBar()}
     <div class="tabs" style="align-items:center">${ftab('all','All')}${ftab('instock','✅ In Stock (&gt;0)')}${ftab('zero','⚪ Zero')}${ftab('neg','🔴 Negative')}
       <select class="input" style="width:auto;padding:5px 8px;font-size:12px;margin-left:10px" title="Blank / zero filter" onchange="lrBlank=this.value;route()">
@@ -4769,7 +4835,7 @@ function reportAoa(id){
     let tq=0,tv=0, bq=0,bv=0, cq=0,cv=0;
     /* the SAME key the screen uses (rvDateKey), or the two disagree on an entry with no date yet:
        String('') sorts BEFORE every real date, so the export used to put it first while the sheet puts it last. */
-    receivedStock.slice().sort((x,y)=>rvDateKey(x).localeCompare(rvDateKey(y))).forEach(r=>{
+    receivedStock.slice().sort((x,y)=>regDateKey(x).localeCompare(regDateKey(y))).forEach(r=>{
       const m=recvLand(r), q=fnum(r.qty), v=q*m, cash=recvSrc(r)==='cash'; tq+=q; tv+=v; if(cash){ cq+=q; cv+=v; } else { bq+=q; bv+=v; }
       a.push([r.date,r.item,r.group||'',q,m||'',Math.round(v),r.inv?String(r.inv).split('/').slice(-3).join('/'):'',cash?'Cash':'BEVCO']); });
     if(cq&&bq){ a.push(['BEVCO TOTAL','','',bq,'',Math.round(bv),'','']); a.push(['CASH TOTAL','','',cq,'',Math.round(cv),'','']); }

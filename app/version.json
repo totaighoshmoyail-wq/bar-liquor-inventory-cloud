@@ -1,5 +1,5 @@
 {
-  "version": "2.106.0",
+  "version": "2.107.0",
   "date": "2026-12-21",
-  "notes": "The Purchase Register now reads in date order, oldest first, whatever order the entries were uploaded or typed in. Upload a December invoice and then an older November one and the November entries take their proper place above it — the invoices themselves are ordered by their date too, each sitting at its earliest one. Two entries on the same date keep the order they were entered. An entry whose date has not been filled in yet sits at the bottom where it can be seen. Correcting a wrong date moves that entry, and its invoice, straight away. The Excel download and the sheet on screen now agree row for row."
+  "notes": "The Bar Stock Issue register now reads in date order too, oldest first, whatever order the issues were typed — a forgotten slip entered later takes its proper place, and correcting a date moves that line at once. Its Clear All has moved up to the toolbar beside Excel and Print, the same place Purchase keeps its own, so there is one of them and it is where you expect it. The Liquor Room has a Clear All of its own now. It empties the item list, and because the Item Master and the Liquor Room have always been one list it empties the Item Master with it — the dialog says so before it asks, and names what stays: your brands on Beverage Control, your purchases and issues, and each item’s typed opening and rate. It is the one Clear All that can be undone, with a Put the items back button on the same toolbar."
 }
