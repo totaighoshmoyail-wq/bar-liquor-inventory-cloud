@@ -2324,6 +2324,34 @@ function lrClearAllUndo(){
     toast('Put back', b.rows.length+' items are on the Liquor Room & Item Master again','ok');
   }, {title:'↩ Put the items back', ok:'↩ Put them back'});
 }
+/* ---- WHY the sheet is empty (v2.112.0) --------------------------------------------------------
+   Client, 2026-12-23, with a screenshot of a Liquor Room showing a heading and nothing under it:
+   "liquor room a item name all time jano show kore fixed koro". The sheet drew a bare <tbody> and
+   said NOTHING — no clue that the item list had been cleared, and no sign that the way back was
+   one press away on the toolbar. Beverage Control has carried an empty line since it was written
+   (line ~3995); this page never had one. Three different reasons, each named, with its own way out. */
+function lrEmptyRow(nq){
+  const b=lrClearBak(), n=rawData.length;
+  const cell=h=>'<tr><td colspan="8" class="center muted" style="padding:26px;line-height:1.95">'+h+'</td></tr>';
+  if(!n && b && b.rows && b.rows.length){
+    let when=''; try{ when=b.t?new Date(b.t).toLocaleString():''; }catch(e){}
+    return cell('<div style="font-size:14px;color:var(--red)"><strong>The item list was cleared</strong>'+(when?' &middot; '+esc(when):'')+'</div>'
+      +'<div>All <strong>'+fmt(b.rows.length)+'</strong> names were removed from the Liquor Room and the Item Master together &mdash; they are one list.</div>'
+      +'<div style="margin-top:12px"><button class="btn" onclick="lrClearAllUndo()">&#8617; Put the '+fmt(b.rows.length)+' items back</button></div>'
+      +'<div style="font-size:11.5px;margin-top:9px">Every item&rsquo;s Opening, landing rate and receive name were kept, so the names come back with their figures.</div>');
+  }
+  if(!n) return cell('<div style="font-size:14px"><strong>No items here yet</strong></div>'
+      +'<div>This sheet lists the <strong>Item Master</strong> &mdash; the two are one list.</div>'
+      +'<div style="margin-top:12px"><button class="btn btn-sm" onclick="location.hash=\'#rawdata\'">&#128220; Open Item Master</button> '
+      +'<button class="btn btn-sm" onclick="location.hash=\'#received\'">&#128230; Upload a purchase</button></div>'
+      +'<div style="font-size:11.5px;margin-top:9px">A purchase or an issue typed on a name that is not here still shows, in red, under &ldquo;not in Item Master&rdquo;.</div>');
+  const why=nq ? 'No item matches &ldquo;<strong>'+esc(nq)+'</strong>&rdquo;'
+                : 'No item matches this filter';
+  return cell('<div style="font-size:14px">'+why+'</div>'
+      +'<div style="font-size:12px">The Item Master holds <strong>'+fmt(n)+'</strong> item'+(n===1?'':'s')+' &mdash; they are hidden by what is chosen above, not missing.</div>'
+      +'<div style="margin-top:12px">'+(nq?'<button class="btn btn-sm" onclick="lrFindClear()">&#10005; Clear the search</button> ':'')
+      +'<button class="btn btn-sm" onclick="lrFilter=\'all\';lrBlank=\'all\';route()">&#9776; Show every item</button></div>');
+}
 function lrClearNoteHtml(){
   const b=lrClearBak();
   return rawData.length
@@ -2658,6 +2686,7 @@ VIEWS.liquorroom = () => {
         tOpen+=v.op; tRecv+=v.rv; tIss+=v.is; tClose+=v.cl; tValO+=v.op*m; tValR+=v.rv*m; tValI+=v.is*m; tVal+=v.cl*m; }
       return rowHtml(n,-1,false,v.op,v.rv,v.is,v.cl,'',!hit); }).join('');
     if(erows) body += `<tr class="grp-row"><td colspan="8" style="color:var(--red)">⚠ NOT IN ITEM MASTER — add these to Item Master</td></tr>`+erows; }
+  if(!body) body = lrEmptyRow(_nq);   /* v2.112.0: a blank sheet must say why it is blank */
   const ftab=(id,lbl)=>`<div class="tab ${lrFilter===id?'active':''}" onclick="lrFilter='${id}';route()">${lbl}</div>`;
   const lay=pageLay('liquorroom');
   const defCard=`<div class="card"><div class="table-wrap" style="max-height:600px;overflow-y:auto"><table class="tbl rawhead">

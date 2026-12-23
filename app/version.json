@@ -1,5 +1,5 @@
 {
-  "version": "2.111.0",
+  "version": "2.112.0",
   "date": "2026-12-23",
-  "notes": "Beverage Control → From Excel has one tick that starts a new month from a sheet: “the sheet’s Closing becomes my Opening”. The closing column you counted moves across into the opening, the sheet’s own opening column is ignored, and the closing column is left empty for this month’s count. It was already possible in two steps; it is one now. Off by default, so every other import behaves exactly as before."
+  "notes": "The Liquor Room now says why it is empty instead of showing a heading with nothing under it. If the item list was cleared it says so, names how many, and carries the button that puts them back — right where the names belong. If a filter or a search is hiding them it says they are hidden, not missing. If there is nothing yet it points at the Item Master and at Purchase."
 }
