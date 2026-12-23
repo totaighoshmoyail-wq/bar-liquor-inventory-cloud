@@ -3697,9 +3697,13 @@ function bevXlResolve(rows){
    instead of fighting, and the client's "sudhu closing bosbe, opening sob fanka" (2026-12-23) is
    one tick plus that box. Left ticked, nothing about this import changes. */
 function bevXlMark(rows, opt){
-  const tO=(opt.takeO!==false), tC=(opt.takeC!==false);
+  /* clToOpen: the sheet's CLOSING column becomes my OPENING — "column F er je closing ja ache tai
+     opening hobe" (client, 2026-12-23). A new month starts from what was counted, so the sheet's own
+     Opening column is ignored and the closing column is left empty for this month's count. */
+  const toOpen=!!opt.clToOpen;
+  const tO=(toOpen?false:(opt.takeO!==false)), tC=(opt.takeC!==false);
   rows.forEach(r=>{
-    const o=tO?r.o:null, cl=tC?r.cl:null;
+    const o=(toOpen?(tC?r.cl:null):(tO?r.o:null)), cl=(toOpen?null:(tC?r.cl:null));
     r.useO=o; r.useC=cl;                           // what will actually be written
     r.dO=(o!=null && String(r.wasO)!==String(o));
     r.dC=(cl!=null && String(r.wasC)!==String(cl));
@@ -3750,13 +3754,16 @@ function bevXlModal(){
       <div class="k">
         <div class="c"><div class="l">Found in my sheet</div><div class="v">${fmt(S.exact+S.near)}</div><div class="s">${fmt(S.exact)} by name${S.near?' · '+fmt(S.near)+' matched':''}</div></div>
         <div class="c"><div class="l">Not in my sheet yet</div><div class="v ${S.neu?'am':''}">${fmt(S.neu)}</div><div class="s">${O.add?'will be added':'will be skipped'}</div></div>
-        <div class="c"><div class="l">Openings to set</div><div class="v">${fmt(S.dO)}</div><div class="s">of ${fmt(S.hasO)} on the sheet</div></div>
+        <div class="c"><div class="l">Openings to set</div><div class="v">${fmt(S.dO)}</div><div class="s">of ${fmt(O.clToOpen?S.hasC:S.hasO)} ${O.clToOpen?'<span class="gold">closings</span>':'openings'} on the sheet</div></div>
         <div class="c"><div class="l">Closings to set</div><div class="v">${fmt(S.dC)}</div><div class="s">of ${fmt(S.hasC)} on the sheet</div></div>
       </div>
-      <div class="o" style="display:flex;gap:18px;flex-wrap:wrap;align-items:center"><span>Take from the sheet:</span>
+      <label class="o" style="border-color:var(--gold)"><input type="checkbox" ${O.clToOpen?'checked':''} onchange="bevXlOpt('clToOpen',this.checked)">
+        <span>Start a new month: the sheet's <strong>Closing</strong> becomes my <strong>Opening</strong>
+        <span class="muted">— ${fmt(S.hasC)} figure${S.hasC===1?'':'s'} move across, the sheet's own Opening column is ignored, and my Closing column is left empty for this month's count</span></span></label>
+      ${O.clToOpen?'':`<div class="o" style="display:flex;gap:18px;flex-wrap:wrap;align-items:center"><span>Take from the sheet:</span>
         <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ${O.takeO!==false?'checked':''} onchange="bevXlOpt('takeO',this.checked)"> <strong>Opening</strong></label>
         <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ${O.takeC!==false?'checked':''} onchange="bevXlOpt('takeC',this.checked)"> <strong>Closing</strong></label>
-        <span class="muted">${(O.takeO===false||O.takeC===false)?`the ${O.takeO===false?'Opening':'Closing'} column is left out, so the sheet counts as blank there`:'both columns, as the sheet has them'}</span></div>
+        <span class="muted">${(O.takeO===false||O.takeC===false)?`the ${O.takeO===false?'Opening':'Closing'} column is left out, so the sheet counts as blank there`:'both columns, as the sheet has them'}</span></div>`}
       ${(O.takeO===false&&O.clear&&S.clrO)||(O.takeC===false&&O.clear&&S.clrC)?`<div class="w" style="border-color:var(--red)">⚠ With <strong>clear</strong> on and that column left out, ${O.takeO===false&&S.clrO?`<strong>${fmt(S.clrO)}</strong> opening${S.clrO===1?'':'s'}`:''}${(O.takeO===false&&S.clrO&&O.takeC===false&&S.clrC)?' and ':''}${O.takeC===false&&S.clrC?`<strong>${fmt(S.clrC)}</strong> closing${S.clrC===1?'':'s'}`:''} will be <strong>emptied</strong>. Consumption then reads whatever is left, so expect it to look odd until the other column is typed.</div>`:''}
       <label class="o"><input type="checkbox" ${O.add?'checked':''} onchange="bevXlOpt('add',this.checked)">
         Add the <strong>${fmt(S.neu)}</strong> brand${S.neu===1?'':'s'} that are on the sheet but not in my Beverage Control yet

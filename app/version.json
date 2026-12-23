@@ -1,5 +1,5 @@
 {
-  "version": "2.110.0",
+  "version": "2.111.0",
   "date": "2026-12-23",
-  "notes": "The period picker is off Purchase and the Liquor Room. Both pages count every date — they always have — so a date range sitting on them only invited the wrong question, and the Liquor Room even printed a picker next to a note saying it was ignored. Beverage Control keeps its own period, because that is the one sheet whose Receipt reads it, and Reports and the Dashboard keep theirs. Nothing about what those pages count has changed."
+  "notes": "Beverage Control → From Excel has one tick that starts a new month from a sheet: “the sheet’s Closing becomes my Opening”. The closing column you counted moves across into the opening, the sheet’s own opening column is ignored, and the closing column is left empty for this month’s count. It was already possible in two steps; it is one now. Off by default, so every other import behaves exactly as before."
 }
