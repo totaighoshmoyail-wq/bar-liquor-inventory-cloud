@@ -1,5 +1,5 @@
 {
-  "version": "2.109.0",
+  "version": "2.110.0",
   "date": "2026-12-23",
-  "notes": "Beverage Control → From Excel can now read a sheet the app itself wrote. Its export starts Item | Category | Unit | Opening …, and the reader took the column just left of Opening as the brand name — that is the Unit column, so every one of the 345 brands came back named “ml” and nothing could be matched. It now looks for a real name heading first and falls back to the old rule, so a hand-made workbook reads exactly as before. The dialog also lets you choose which of the two columns to take: leave Opening unticked and only the closings go in, and with the clear box on the opening column is emptied — with a red line saying how many and warning that Consumption will look odd until the other column is typed."
+  "notes": "The period picker is off Purchase and the Liquor Room. Both pages count every date — they always have — so a date range sitting on them only invited the wrong question, and the Liquor Room even printed a picker next to a note saying it was ignored. Beverage Control keeps its own period, because that is the one sheet whose Receipt reads it, and Reports and the Dashboard keep theirs. Nothing about what those pages count has changed."
 }

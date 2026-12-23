@@ -790,7 +790,6 @@ VIEWS.received = () => {
         <button class="btn btn-sm" onclick="printSheet('recv')" title="Clean print of this sheet — Save as PDF from the dialog">🖨 Print</button>
         ${nCash?`<button class="btn btn-danger btn-sm" onclick="clearCashRecv()" title="Delete every cash purchase entry — BEVCO entries stay">🗑️ Clear cash (${nCash})</button>`:''}
         <button class="btn btn-danger btn-sm" onclick="clearAllRecv()">🗑️ Clear All</button></div></div>
-    ${periodBar()}
     ${(()=>{ // royal head (v2.32.0) — same figures the old stat strip showed, plus honest sub-lines; nothing recomputed differently
       const nInv=new Set(receivedStock.map(r=>r.inv).filter(Boolean)).size;
       const nGrp=new Set(receivedStock.filter(r=>inRaw(r.item)).map(r=>findRaw(r.item).group)).size;
@@ -2734,7 +2733,7 @@ VIEWS.liquorroom = () => {
     ['op','🏛️ Opening — none'],['rv','📦 Received — none'],['is','🍸 Issued — none'],['cl','♛ Closing — none']];
   const headSel=smallSel('Head look — how the top section is drawn','setLrHead(this.value)',LR_HEADS,headLook);
   const fpill=(id,lbl,d)=>`<button class="lrpill ${lrFilter===id?'on':''}" onclick="lrFilter='${id}';route()">${d?`<i class="d ${d}"></i>`:''}${lbl}</button>`;
-  const tools=`${periodBar(true)}<span class="lrnote noprint" title="${esc(lrWhenTitle())}">${lrFrom()?`counts <strong>from ${esc(lrFrom())}</strong> · the month before it is in the opening`:`counts <strong>every date</strong> · the period is for Beverage Control &amp; reports`}</span><span class="lrsep"></span>${fpill('all','All')}${fpill('instock','In Stock','g')}${fpill('zero','Zero','z')}${fpill('neg','Negative','r')}${smallSel('Blank / zero filter','lrBlank=this.value;route()',BLANK_OPTS,lrBlank)}${rdSelBarHtml()}
+  const tools=`<span class="lrnote noprint" title="${esc(lrWhenTitle())}">${lrFrom()?`counts <strong>from ${esc(lrFrom())}</strong> · the month before it is in the opening`:`counts <strong>every date</strong>`}</span><span class="lrsep"></span>${fpill('all','All')}${fpill('instock','In Stock','g')}${fpill('zero','Zero','z')}${fpill('neg','Negative','r')}${smallSel('Blank / zero filter','lrBlank=this.value;route()',BLANK_OPTS,lrBlank)}${rdSelBarHtml()}
       <button class="btn btn-sm" onclick="expReport('lroom','xlsx')" title="Download this sheet as Excel">📊 Excel</button><button class="btn btn-sm" onclick="printSheet('lroom')" title="Clean print of this sheet — Save as PDF from the dialog">🖨 Print</button>${lrClearNoteHtml()}${invFixNoteHtml()}${lrRollNoteHtml()}`;
   const tl=`<div class="tl noprint">${headSel}${smallSel('Premium look','setLrLook(this.value)',LOOK_OPTS,look)}${layDrop('liquorroom')}</div>`;
   // ① Royal Ledger — the .bcledger title + .bclh grid of the Beverage Control head, five columns, the .lrflow ring
@@ -2774,7 +2773,6 @@ VIEWS.liquorroom = () => {
           ${LOOK_OPTS.map(o=>`<option value="${o[0]}" ${look===o[0]?'selected':''}>${o[1]}</option>`).join('')}
         </select>
         ${layDrop('liquorroom')}<button class="btn btn-sm" onclick="expReport('lroom','xlsx')" title="Download this sheet as Excel">📊 Excel</button><button class="btn btn-sm" onclick="printSheet('lroom')" title="Clean print of this sheet — Save as PDF from the dialog">🖨 Print</button>${lrClearNoteHtml()}</div></div>
-    ${periodBar()}
     <div class="tabs" style="align-items:center">${ftab('all','All')}${ftab('instock','✅ In Stock (&gt;0)')}${ftab('zero','⚪ Zero')}${ftab('neg','🔴 Negative')}
       <select class="input" style="width:auto;padding:5px 8px;font-size:12px;margin-left:10px" title="Blank / zero filter" onchange="lrBlank=this.value;route()">
         ${BLANK_OPTS.map(o=>`<option value="${o[0]}" ${lrBlank===o[0]?'selected':''}>${o[1]}</option>`).join('')}
