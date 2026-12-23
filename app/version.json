@@ -1,5 +1,5 @@
 {
-  "version": "2.108.0",
-  "date": "2026-12-21",
-  "notes": "Start a new month no longer carries a minus into the new month. An item whose records say more went out than was ever in the room was being carried forward as a negative opening, so the new month began in minus and every figure after it was wrong. The dialog now counts those items before anything is touched, lists them with their shortfall, names the three things that usually cause it — an issue typed twice, a purchase not entered yet, or a receive name that does not match — and starts them at 0, which is what a counted shelf would say. A tick box carries the minus for anyone who wants the arithmetic, the finished panel says which items started at 0 and by how much, and Put it back restores everything exactly as it was. Bar Stock Issue’s Clear All no longer disappears when the register is empty, the way Purchase’s never has."
+  "version": "2.109.0",
+  "date": "2026-12-23",
+  "notes": "Beverage Control → From Excel can now read a sheet the app itself wrote. Its export starts Item | Category | Unit | Opening …, and the reader took the column just left of Opening as the brand name — that is the Unit column, so every one of the 345 brands came back named “ml” and nothing could be matched. It now looks for a real name heading first and falls back to the old rule, so a hand-made workbook reads exactly as before. The dialog also lets you choose which of the two columns to take: leave Opening unticked and only the closings go in, and with the clear box on the opening column is emptied — with a red line saying how many and warning that Consumption will look odd until the other column is typed."
 }

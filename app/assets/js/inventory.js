@@ -3627,7 +3627,19 @@ function bevXlCands(wb){
       const o=row.findIndex(x=>/^OPENING/.test(x)), cl=row.findIndex(x=>/^CLOSING/.test(x));
       if(o<0||cl<0) continue;
       const z=row.findIndex(x=>/^SIZE/.test(x)), rec=row.findIndex(x=>/^RECEIPT|^RECEIVED/.test(x));
-      const b=(z>0?z-1:o-1); if(b<0) continue;
+      /* THE BRAND COLUMN. An explicit name heading wins, because the app's OWN export reads
+         Item | Category | Unit | Opening | … — there o-1 is the UNIT column, and the old rule
+         below read "ml" as the name of every one of its 345 brands, so the app could not read
+         back a sheet it had just written. Their hand-made workbook carries no such heading,
+         so that rule stays as the fallback and nothing about reading it changes. */
+      const nm=row.findIndex(x=>/^(ITEM|ITEMS|ITEM NAME|BRAND|BRANDS|BRAND NAME|NAME|PARTICULAR|PARTICULARS|PRODUCT|PRODUCTS|DESCRIPTION)$/.test(x));
+      const b=(nm>=0?nm:(z>0?z-1:o-1)); if(b<0) continue;
+      /* the column that says "this row is a real brand, not a group heading": the one left of
+         the brand in their workbook, and CATEGORY when the brand is the first column — without
+         it every brand whose opening and closing are blank would be read as a heading and lost. */
+      const cat=row.findIndex(x=>/^(CATEGORY|GROUP)/.test(x)), un=row.findIndex(x=>/^UNIT/.test(x));
+      const zc=(z>=0?z:(un!==b?un:-1));
+      const ac=(b>0?b-1:((cat>=0&&cat!==b)?cat:-1));
       /* a BAR sheet is the one with the whole formula on it — the Liquor Room has no variance */
       let sc=0;
       if(row.some(x=>/^VARIANCE/.test(x))) sc+=3;
@@ -3635,7 +3647,7 @@ function bevXlCands(wb){
       if(/^OPENING BAL/.test(row[o])) sc+=2;
       if(/^CLOSING BAL/.test(row[cl])) sc+=1;
       if(z>=0) sc+=1;
-      const F={sheet:wb.SheetNames[si], grid:grid, h:h, c:{b:b, z:z, o:o, cl:cl, rec:rec, a:b-1}};
+      const F={sheet:wb.SheetNames[si], grid:grid, h:h, c:{b:b, z:zc, o:o, cl:cl, rec:rec, a:ac}};
       const rows=bevXlRows(F);
       F.score=sc; F.n=rows.length; F.figs=rows.filter(r=>r.o!=null||r.cl!=null).length;
       /* their workbook keeps OLD months as sheets as well — the one whose NAME carries a date
@@ -3679,10 +3691,22 @@ function bevXlResolve(rows){
     if(r.t){ const k=norm(r.t); if(seen[k]) r.dupOf=seen[k]; else seen[k]=r.b; }
     const iv=r.t?invGet(r.t):{};
     r.wasO=(iv.openBL==null?'':iv.openBL); r.wasC=(iv.closeBL==null?'':iv.closeBL);
-    r.dO=(r.o!=null && String(r.wasO)!==String(r.o));
-    r.dC=(r.cl!=null && String(r.wasC)!==String(r.cl));
-    r.clrO=(r.o==null && String(r.wasO)!=='');      // the sheet leaves it blank, the app holds one
-    r.clrC=(r.cl==null && String(r.wasC)!=='');
+  });
+  return bevXlMark(rows, (bevXl&&bevXl.opt)||{});
+}
+/* WHICH of the sheet's two columns is taken. Unticking one makes the sheet look as though that
+   column were blank all the way down, so the "clear" box then EMPTIES it — the two options compose
+   instead of fighting, and the client's "sudhu closing bosbe, opening sob fanka" (2026-12-23) is
+   one tick plus that box. Left ticked, nothing about this import changes. */
+function bevXlMark(rows, opt){
+  const tO=(opt.takeO!==false), tC=(opt.takeC!==false);
+  rows.forEach(r=>{
+    const o=tO?r.o:null, cl=tC?r.cl:null;
+    r.useO=o; r.useC=cl;                           // what will actually be written
+    r.dO=(o!=null && String(r.wasO)!==String(o));
+    r.dC=(cl!=null && String(r.wasC)!==String(cl));
+    r.clrO=(o==null && String(r.wasO)!=='');       // the sheet leaves it blank, the app holds one
+    r.clrC=(cl==null && String(r.wasC)!=='');
   });
   return rows;
 }
@@ -3702,12 +3726,13 @@ function bevXlUpload(inp){
     if(!F){ toast('Could not read it','No sheet in that file has an OPENING and a CLOSING column','err'); inp.value=''; return; }
     const rows=bevXlResolve(bevXlRows(F));
     if(!rows.length){ toast('Nothing on that sheet','"'+F.sheet+'" has the headings but no brand rows','err'); inp.value=''; return; }
-    bevXl={sheet:F.sheet, file:f.name, cands:cands, pick:0, rows:rows, opt:{add:true, clear:false}};
+    bevXl={sheet:F.sheet, file:f.name, cands:cands, pick:0, rows:rows, opt:{add:true, clear:false, takeO:true, takeC:true}};
+    bevXlMark(bevXl.rows, bevXl.opt);        // resolve ran before bevXl existed, so mark against THIS import's choice
     bevXlModal();
   }catch(err){ toast('Could not read it', err.message,'err'); } inp.value=''; };
   rd.readAsArrayBuffer(f);
 }
-function bevXlOpt(k,v){ if(!bevXl) return; bevXl.opt[k]=!!v; bevXlModal(); }
+function bevXlOpt(k,v){ if(!bevXl) return; bevXl.opt[k]=!!v; bevXlMark(bevXl.rows, bevXl.opt); bevXlModal(); }
 function bevXlCancel(){ bevXl=null; closeModal(); }
 
 function bevXlModal(){
@@ -3730,6 +3755,11 @@ function bevXlModal(){
         <div class="c"><div class="l">Openings to set</div><div class="v">${fmt(S.dO)}</div><div class="s">of ${fmt(S.hasO)} on the sheet</div></div>
         <div class="c"><div class="l">Closings to set</div><div class="v">${fmt(S.dC)}</div><div class="s">of ${fmt(S.hasC)} on the sheet</div></div>
       </div>
+      <div class="o" style="display:flex;gap:18px;flex-wrap:wrap;align-items:center"><span>Take from the sheet:</span>
+        <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ${O.takeO!==false?'checked':''} onchange="bevXlOpt('takeO',this.checked)"> <strong>Opening</strong></label>
+        <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" ${O.takeC!==false?'checked':''} onchange="bevXlOpt('takeC',this.checked)"> <strong>Closing</strong></label>
+        <span class="muted">${(O.takeO===false||O.takeC===false)?`the ${O.takeO===false?'Opening':'Closing'} column is left out, so the sheet counts as blank there`:'both columns, as the sheet has them'}</span></div>
+      ${(O.takeO===false&&O.clear&&S.clrO)||(O.takeC===false&&O.clear&&S.clrC)?`<div class="w" style="border-color:var(--red)">⚠ With <strong>clear</strong> on and that column left out, ${O.takeO===false&&S.clrO?`<strong>${fmt(S.clrO)}</strong> opening${S.clrO===1?'':'s'}`:''}${(O.takeO===false&&S.clrO&&O.takeC===false&&S.clrC)?' and ':''}${O.takeC===false&&S.clrC?`<strong>${fmt(S.clrC)}</strong> closing${S.clrC===1?'':'s'}`:''} will be <strong>emptied</strong>. Consumption then reads whatever is left, so expect it to look odd until the other column is typed.</div>`:''}
       <label class="o"><input type="checkbox" ${O.add?'checked':''} onchange="bevXlOpt('add',this.checked)">
         Add the <strong>${fmt(S.neu)}</strong> brand${S.neu===1?'':'s'} that are on the sheet but not in my Beverage Control yet
         <span class="muted">— they also go to the Item Master and the Liquor Room</span></label>
@@ -3747,7 +3777,7 @@ function bevXlModal(){
                  :r.kind==='near'?`${esc(r.t)} <span class="pill amber">matched</span>`
                  :`<span class="pill ${O.add?'green':'red'}">${O.add?'＋ new':'skipped'}</span> ${esc(r.b)}`}</td>
             ${r.dupOf?'<td class="num muted">—</td><td class="num muted">—</td>'
-              :cell(r.wasO, r.o==null?'':r.o, r.dO||(O.clear&&r.clrO))+cell(r.wasC, r.cl==null?'':r.cl, r.dC||(O.clear&&r.clrC))}
+              :cell(r.wasO, r.useO==null?'':r.useO, r.dO||(O.clear&&r.clrO))+cell(r.wasC, r.useC==null?'':r.useC, r.dC||(O.clear&&r.clrC))}
           </tr>`).join('')||`<tr><td colspan="5" class="center muted" style="padding:14px">Everything on that sheet already matches — nothing to change.</td></tr>`}
         </tbody></table></div>
       ${changed.length>cap.length?`<div class="muted" style="font-size:10.5px;margin-top:5px">… and ${fmt(changed.length-cap.length)} more rows, all of them included when you apply.</div>`:''}
@@ -3770,9 +3800,9 @@ function bevXlApply(){
     if(!r.t){ if(!O.add){ skipped++; return; }
       const res=newItemEverywhere(r.b, r.grp||'', catFindFor(r.b, r.grp||'')); if(res) made.push(res); r.t=r.b; }
     const k=norm(r.t); const iv=st[k]||(st[k]={});
-    if(r.o!=null){ if(r.dO){ iv.openBL=r.o; setO++; } }
+    if(r.useO!=null){ if(r.dO){ iv.openBL=r.useO; setO++; } }
     else if(O.clear && r.clrO){ iv.openBL=''; clO++; }
-    if(r.cl!=null){ if(r.dC){ iv.closeBL=r.cl; setC++; } }
+    if(r.useC!=null){ if(r.dC){ iv.closeBL=r.useC; setC++; } }
     else if(O.clear && r.clrC){ iv.closeBL=''; clC++; }
   });
   if(made.length) newItemCommit(made);
