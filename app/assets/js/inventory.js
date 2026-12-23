@@ -2282,47 +2282,69 @@ function lrWhenTitle(){ const f=lrFrom();
        name back brings its figures with it
    And because this empties the Item Master, it is the one Clear All in the app that can be undone. */
 function lrClearBak(){ return bls('rawbak', null); }
+function lrOpenBak(){ return bls('lropenbak', null); }
 function lrClearCount(){
   const n=rawData.length;
   const held=rawData.filter(r=>{ try{ return _rawRefs(r.item).any; }catch(e){ return false; } }).length;
   const open=rawData.reduce((a,r)=>a+fnum(invGet(r.item).lrOpen),0);
-  const grp=new Set(rawData.map(r=>r.group||'—')).size;
-  return {n, held, open, grp};
+  const nOpen=rawData.filter(r=>{ const v=invGet(r.item).lrOpen; return v!=null && v!==''; }).length;
+  const grp=new Set(rawData.map(r=>r.group||'\u2014')).size;
+  return {n, held, open, nOpen, grp};
 }
+/* ---- CLEAR ALL = the Opening column only (v2.113.0) -------------------------------------------
+   v2.107.0 asked the client what this button should clear and they chose the WHOLE ITEM LIST.
+   They then pressed it, lost every name, and said so (2026-12-23: "liquor room a item name all
+   time jano show kore"), then decided: "clear all a sudhu opening muchbe, name thakbe". The
+   Opening is the only thing TYPED on this page \u2014 Received, Issued and Closing are computed \u2014 so
+   this is now the one column it empties, and no name can go. The old whole-list clear is gone;
+   its undo (lrClearAllUndo, key rawbak) is KEPT, because a device may still hold that backup.  */
 function lrClearAllAsk(){
-  if(!rawData.length){ toast('Empty','The Liquor Room has no items to clear','err'); return; }
+  if(!rawData.length){ toast('Empty','The Liquor Room has no items','err'); return; }
   const C=lrClearCount();
-  const nBrand=(typeof tallyItems!=='undefined'?tallyItems.length:0);
-  const list=rawData.slice(0,10).map(r=>esc(r.item)).join('<br>')+(C.n>10?'<br><span class="muted">… and '+(C.n-10)+' more</span>':'');
+  if(!C.nOpen){ toast('Nothing to clear','No item has an Opening typed in','err'); return; }
+  const list=rawData.filter(r=>{ const v=invGet(r.item).lrOpen; return v!=null && v!==''; })
+    .slice(0,10).map(r=>esc(r.item)+' <span class="gold">'+esc(String(invGet(r.item).lrOpen))+'</span>').join('<br>')
+    +(C.nOpen>10?'<br><span class="muted">\u2026 and '+(C.nOpen-10)+' more</span>':'');
   confirmAsk(
-     `<div class="bevxl"><div class="k k3">
-        <div class="c"><div class="l">Items removed</div><div class="v">${fmt(C.n)}</div><div class="s">in ${C.grp} group${C.grp===1?'':'s'}</div></div>
-        <div class="c"><div class="l">Opening on them</div><div class="v">${fmt(Math.round(C.open*100)/100)}</div><div class="s">bottles typed in</div></div>
-        <div class="c"><div class="l">Hold purchases / issues</div><div class="v">${fmt(C.held)}</div><div class="s">those lines are kept</div></div>
-      </div>
-      <p><strong>The Item Master empties with it.</strong> The Item Master and the Liquor Room have always been one list — removing an item from either removes it from both.</p>
-      <p class="muted" style="font-size:12px">Not touched: your <strong>${fmt(nBrand)}</strong> brands on Beverage Control and the Tally Sheet; your <strong>purchases</strong> and <strong>issues</strong>, whose lines keep their names and show as “not in Item Master” until the item is added back; and each item's typed Opening, rate and receive name, so adding the same name back brings its figures with it.</p>
-      <p style="color:var(--green);font-size:12px">↩ <strong>Put the items back</strong> appears on this page afterwards, so this one can be undone.</p>
-      <span class="muted" style="display:block;font-size:11px;max-height:120px;overflow:auto;margin-top:6px">${list}</span></div>`,
-    lrClearAllDo, {title:'🗑️ Clear the whole item list?', ok:'🗑️ Yes, clear all '+fmt(C.n)});
+     '<div class="bevxl"><div class="k k3">'
+      +'<div class="c"><div class="l">Openings emptied</div><div class="v">'+fmt(C.nOpen)+'</div><div class="s">of '+fmt(C.n)+' items</div></div>'
+      +'<div class="c"><div class="l">Bottles typed in</div><div class="v">'+fmt(Math.round(C.open*100)/100)+'</div><div class="s">they go to blank</div></div>'
+      +'<div class="c"><div class="l">Item names kept</div><div class="v">'+fmt(C.n)+'</div><div class="s">every one of them</div></div>'
+     +'</div>'
+     +'<p><strong>Only the Opening column is emptied \u2014 every item name stays</strong>, here and on the Item Master.</p>'
+     +'<p class="muted" style="font-size:12px">Not touched: your <strong>purchases</strong> and <strong>issues</strong> (so Received and Issued read exactly as before), each item\u2019s <strong>landing rate</strong>, <strong>group</strong> and <strong>receive name</strong>, and your brands on Beverage Control and the Tally Sheet. Closing becomes <strong>Received \u2212 Issued</strong> until you type the new Opening.</p>'
+     +'<p style="color:var(--green);font-size:12px">\u21a9 <strong>Put the openings back</strong> appears on this page afterwards, so this can be undone.</p>'
+     +'<span class="muted" style="display:block;font-size:11px;max-height:120px;overflow:auto;margin-top:6px">'+list+'</span></div>',
+    lrClearAllDo, {title:'\ud83e\uddf9 Clear every Opening?', ok:'\ud83e\uddf9 Yes, clear '+fmt(C.nOpen)+' opening'+(C.nOpen===1?'':'s')});
 }
 function lrClearAllDo(){
   const C=lrClearCount();
-  bsv('rawbak', {t:Date.now(), n:C.n, rows:rawData.slice()});      /* the way back, written BEFORE anything goes */
-  const names=rawData.map(r=>r.item);
-  const gone=rawRemoveNames(names);
-  if(typeof _rdSel!=='undefined') _rdSel.clear();
-  route();
-  toast('Cleared', gone+' item'+(gone===1?'':'s')+' removed from the Liquor Room & Item Master — ↩ Put the items back is on the toolbar','err');
+  const st=activeInv(), map={};
+  /* written straight into the store and saved ONCE \u2014 invSet() saves on every call */
+  rawData.forEach(r=>{ const k=norm(r.item), v=(st[k]||{}).lrOpen;
+    if(v!=null && v!==''){ map[k]=v; delete st[k].lrOpen; } });
+  activeInvSave();
+  bsv('lropenbak', {t:Date.now(), n:Object.keys(map).length, btl:C.open, open:map});   /* the way back */
+  invalidateCalcCache(); route();
+  toast('Cleared', C.nOpen+' opening'+(C.nOpen===1?'':'s')+' emptied \u2014 all '+fmt(C.n)+' item names are still here \u00b7 \u21a9 Put the openings back is on the toolbar','ok');
+}
+function lrOpenUndo(){
+  const b=lrOpenBak(); if(!b||!b.open||!Object.keys(b.open).length){ toast('Nothing to put back','No backup was found','err'); return; }
+  confirmAsk('Put <strong>'+fmt(b.n)+'</strong> opening'+(b.n===1?'':'s')+' back on the Liquor Room?',()=>{
+    const st=activeInv();
+    Object.keys(b.open).forEach(k=>{ (st[k]=st[k]||{}).lrOpen=b.open[k]; });
+    activeInvSave(); bsv('lropenbak', null); invalidateCalcCache(); route();
+    toast('Put back', b.n+' opening'+(b.n===1?'':'s')+' back on the sheet','ok');
+  }, {title:'\u21a9 Put the openings back', ok:'\u21a9 Put them back'});
 }
 function lrClearAllUndo(){
   const b=lrClearBak(); if(!b||!b.rows||!b.rows.length){ toast('Nothing to put back','No backup was found','err'); return; }
-  confirmAsk(`Put <strong>${fmt(b.rows.length)}</strong> item${b.rows.length===1?'':'s'} back on the Liquor Room & Item Master?`, ()=>{
+  confirmAsk('Put <strong>'+fmt(b.rows.length)+'</strong> item'+(b.rows.length===1?'':'s')+' back on the Liquor Room &amp; Item Master?', ()=>{
     rawData.length=0; b.rows.forEach(r=>rawData.push(r));
     saveRaw(); invalidateCalcCache(); _bevIdx=null; _bevDupCache={ver:-1,list:null};
     bsv('rawbak', null); route();
     toast('Put back', b.rows.length+' items are on the Liquor Room & Item Master again','ok');
-  }, {title:'↩ Put the items back', ok:'↩ Put them back'});
+  }, {title:'\u21a9 Put the items back', ok:'\u21a9 Put them back'});
 }
 /* ---- WHY the sheet is empty (v2.112.0) --------------------------------------------------------
    Client, 2026-12-23, with a screenshot of a Liquor Room showing a heading and nothing under it:
@@ -2353,10 +2375,12 @@ function lrEmptyRow(nq){
       +'<button class="btn btn-sm" onclick="lrFilter=\'all\';lrBlank=\'all\';route()">&#9776; Show every item</button></div>');
 }
 function lrClearNoteHtml(){
-  const b=lrClearBak();
-  return rawData.length
-    ? `<button class="btn btn-danger btn-sm" onclick="lrClearAllAsk()" title="Delete every item from the Liquor Room. The Item Master empties with it — they are one list. Beverage Control keeps its brands, and your purchases and issues are kept. Asks first, and can be undone.">🗑️ Clear All</button>`
-    : (b&&b.rows&&b.rows.length ? `<button class="btn btn-sm" onclick="lrClearAllUndo()" title="Put the ${fmt(b.rows.length)} items back on the Liquor Room & Item Master">↩ Put the items back</button>` : '');
+  const ob=lrOpenBak(), ib=lrClearBak();
+  let h='';
+  if(rawData.length) h+='<button class="btn btn-danger btn-sm" onclick="lrClearAllAsk()" title="Empty the Opening column on every item. The item NAMES stay \u2014 here and on the Item Master. Purchases, issues, landing rates and receive names are all kept. Asks first, and can be undone.">\ud83d\uddd1\ufe0f Clear All</button>';
+  if(ob&&ob.n) h+='<button class="btn btn-sm" onclick="lrOpenUndo()" title="Put the '+fmt(ob.n)+' cleared Opening figure'+(ob.n===1?'':'s')+' back on the sheet">\u21a9 Put the openings back</button>';
+  if(ib&&ib.rows&&ib.rows.length) h+='<button class="btn btn-sm" onclick="lrClearAllUndo()" title="Put the '+fmt(ib.rows.length)+' items back on the Liquor Room &amp; Item Master \u2014 from an older whole-list clear">\u21a9 Put the items back</button>';
+  return h;
 }
 function lrRollNoteHtml(){
   const f=lrFrom(); if(!f) return '';

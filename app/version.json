@@ -1,5 +1,5 @@
 {
-  "version": "2.112.0",
+  "version": "2.113.0",
   "date": "2026-12-23",
-  "notes": "The Liquor Room now says why it is empty instead of showing a heading with nothing under it. If the item list was cleared it says so, names how many, and carries the button that puts them back — right where the names belong. If a filter or a search is hiding them it says they are hidden, not missing. If there is nothing yet it points at the Item Master and at Purchase."
+  "notes": "The Liquor Room’s Clear All now empties the Opening column only — every item name stays, here and on the Item Master. Purchases, issues, landing rates and receive names are all kept, so Received and Issued read exactly as before. ↩ Put the openings back undoes it."
 }
