@@ -252,6 +252,128 @@ function passSign(val,f){ return f==='plus'?val>0 : f==='minus'?val<0 : true; }
    1) RAW DATA — master (group-wise) · item + group + size (no peg)
    ============================================================ */
 let rdPriceF='all';   // Item Master price filter: all · blank · set (v2.36.0)
+/* ---- ONE set of category names, everywhere (v2.115.0) ----
+   Client: "item master a giya sob item catagory gulo changes gulo koro sudu ai rokom koro,
+   whisky, gin rum, beer, draught beer" and then, asked which of the two columns they meant:
+   "sob jaigai tai catagory changes hobe". So: both.
+   Two columns carried two vocabularies — the Item Master's GROUP ("IMFL WHISKY 750 ML",
+   "OS GIN &LIQ 700 ML", 37 of them on Traffic) and Beverage Control's CATEGORY (19 workbook
+   names on Canteen: BLENDED WHISKY · SINGLE MALT WHISKY · WHITE WINE · LAB …). Both now read
+   the app's own twelve, so one list of names is in force on every page.
+   MEASURED BEFORE BUILDING: all 23 distinct category names and all 37 groups land cleanly
+   (nothing unmapped once BREEEZER's misspelling was allowed for), and on BOTH seeds not one
+   brand changes what it is COUNTED in. Their own store is not the seed, so catTidyPlan() works
+   that out LIVE and the dialog names every unit change before anything is touched.
+   The order of these rules is load-bearing and is the order that was measured: DRAUGHT before
+   BEER, WINE before WHISKY (SPARKLING WHITE WINE), BEER before WHISKY (MALT). */
+const CAT_TIDY=[
+  [/DRAUGHT|DRAFT/,                                        'DRAUGHT BEER'],
+  [/CIGARETTE|BEVERAGE|SOFT|WATER|COKE|TONIC|ENERGY|JUICE|SODA|GINGER ALE/, 'BEVERAGE & CIGARETTE'],
+  [/ALCOPOP|BRE+ZER|\bLAB\b/,                              'ALCOPOPS'],
+  [/BEER|LAGER|PILSNER|\bALE\b|STOUT|CIDER/,               'BEER'],
+  [/WINE|CHAMPAGNE|SPARKLING|PROSECCO|SANGRIA|VERMOUTH/,   'WINE'],
+  [/WHISK|BOURBON|SCOTCH|MALT|\bRYE\b/,                    'WHISKY'],
+  [/VODKA/,                                                'VODKA'],
+  [/TEQUILA|MEZCAL/,                                       'TEQUILA'],
+  [/BRANDY|COGNAC|ARMAGNAC/,                               'BRANDY'],
+  [/RUM\b|\bRUM/,                                          'RUM'],
+  [/LIQUEUR|\bLIQ\b/,                                      'LIQUEUR'],
+  [/\bGIN\b|GIN\b/,                                        'GIN']
+];
+function catSimplify(s){ const u=String(s||'').toUpperCase();
+  for(let i=0;i<CAT_TIDY.length;i++) if(CAT_TIDY[i][0].test(u)) return CAT_TIDY[i][1];
+  return ''; }
+/* every change this would make, counted on the LIVE data before anything is written */
+function catTidyPlan(){
+  const cats={}, grps={}, units=[], unmapped=[];
+  tallyItems.forEach(t=>{ const from=String(t.category||'').trim(), to=catSimplify(from)||catSimplify(t.name);
+    if(!to){ if(from) unmapped.push('category '+from); return; }
+    if(to!==from){ const k=from+'\u0000'+to; (cats[k]=cats[k]||{from:from||'(blank)',to:to,n:0}).n++; }
+    // ASK tallyUnit ITSELF, with the category set to where it is going — do not model it a second
+    // time. A first version compared catIsPcs(from) with catIsPcs(to) and treated only the exact
+    // strings 'pcs'/'ml' as the brand's own word, while tallyUnit counts ANY non-'ml' unit as
+    // pieces; the plan then promised "not one brand changes" while some did (caught by the harness).
+    const cf=tallyUnit(t), keep=t.category; t.category=to; const ct=tallyUnit(t); t.category=keep;
+    if(cf!==ct) units.push({name:t.name, from:from, to:to, cf:cf, ct:ct}); });
+  rawData.forEach(r=>{ const from=String(r.group||'').trim(), to=catSimplify(from)||catSimplify(r.item);
+    if(!to){ if(from) unmapped.push('group '+from); return; }
+    if(to!==from){ const k=from+'\u0000'+to; (grps[k]=grps[k]||{from:from||'(blank)',to:to,n:0}).n++; } });
+  // an item whose bottle size lives ONLY in the group name — the matcher reads it, so it is
+  // written onto the item itself before the group loses its "750 ML"
+  const sizeOnly=rawData.filter(r=>!bevSize(r.item) && bevSize(r.group)).map(r=>({item:r.item, ml:bevSize(r.group)}));
+  const srt=o=>Object.keys(o).map(k=>o[k]).sort((a,b)=>b.n-a.n);
+  const C=srt(cats), G=srt(grps);
+  return {cats:C, grps:G, units:units, sizeOnly:sizeOnly, unmapped:[...new Set(unmapped)],
+          nCat:C.reduce((a,x)=>a+x.n,0), nGrp:G.reduce((a,x)=>a+x.n,0),
+          names:[...new Set(tallyItems.map(t=>catSimplify(t.category)||catSimplify(t.name)||t.category).filter(Boolean))].length};
+}
+function catTidyRows(list){
+  return list.map(x=>`<tr><td>${esc(x.from)}</td><td style="color:var(--gold)">→ ${esc(x.to)}</td><td class="num">${fmt(x.n)}</td></tr>`).join('');
+}
+function catTidyModal(){
+  const P=catTidyPlan();
+  if(!P.nCat && !P.nGrp && !P.unmapped.length)
+    return modal('🏷 Category names', `<div class="bevxl"><p>Every category and every Item Master group already reads one of the twelve names — there is nothing to tidy.</p>
+      <p class="muted" style="font-size:12px">${CATEGORIES.map(esc).join(' · ')}</p></div>`,
+      `<button class="btn" onclick="closeModal()">Close</button>`);
+  const warn = P.units.length
+    ? `<p style="color:var(--red);font-size:12px"><strong>⚠ ${fmt(P.units.length)} brand${P.units.length===1?'':'s'} would change what ${P.units.length===1?'it is':'they are'} counted in</strong> — ${esc(P.units.slice(0,6).map(u=>u.name+' '+u.cf+'→'+u.ct).join(' · '))}${P.units.length>6?' …':''}. That changes Consumption and Variance on Beverage Control. Each brand's own ml/pcs setting always wins, so set it on the brand first (⚖️ Sale match, or ✎ Edit Brand → Counted in) if you want it left alone.</p>`
+    : `<p style="color:var(--green);font-size:12px">✔ <strong>Not one brand changes what it is counted in</strong> — every ml stays ml and every pcs stays pcs, so no figure on Beverage Control moves.</p>`;
+  confirmAsk(
+    `<div class="bevxl"><div class="k k3">`
+     +`<div class="c"><div class="l">Brands re-filed</div><div class="v">${fmt(P.nCat)}</div><div class="s">Tally Sheet · Beverage Control</div></div>`
+     +`<div class="c"><div class="l">Item Master rows</div><div class="v">${fmt(P.nGrp)}</div><div class="s">regrouped · Liquor Room too</div></div>`
+     +`<div class="c"><div class="l">Names in use after</div><div class="v">${fmt(P.names)}</div><div class="s">of the twelve</div></div>`
+     +`</div>`
+     +`<p><strong>One set of names everywhere</strong> — the Item Master's group column and Beverage Control's category become the same twelve: <span class="muted">${CATEGORIES.map(esc).join(' · ')}</span></p>`
+     +warn
+     +(P.sizeOnly.length?`<p class="muted" style="font-size:12px">${fmt(P.sizeOnly.length)} item${P.sizeOnly.length===1?' takes its':'s take their'} bottle size from the group name (it has none of its own). The size is written onto the item first, so nothing is lost.</p>`:'')
+     +(P.unmapped.length?`<p class="muted" style="font-size:12px">Left exactly as ${P.unmapped.length===1?'it is':'they are'} — nothing fits: ${esc(P.unmapped.slice(0,6).join(' · '))}</p>`:'')
+     +`<p class="muted" style="font-size:12px">Not touched: every item and brand <strong>name</strong>, your purchases and issues, openings, closings, landing rates, receive names, aliases and cocktails. Only these two name columns change.</p>`
+     +`<p style="color:var(--green);font-size:12px">↩ <strong>Put the old names back</strong> appears on the Item Master afterwards, so this can be undone.</p>`
+     +`<div class="table-wrap" style="max-height:200px;overflow:auto;margin-top:6px"><table class="tbl"><thead><tr><th>Now</th><th>Becomes</th><th class="num">Items</th></tr></thead><tbody>`
+     +(P.cats.length?`<tr class="grp-row"><td colspan="3">Beverage Control · category</td></tr>`+catTidyRows(P.cats):'')
+     +(P.grps.length?`<tr class="grp-row"><td colspan="3">Item Master · group</td></tr>`+catTidyRows(P.grps):'')
+     +`</tbody></table></div></div>`,
+    catTidyDo, {title:'🏷 Tidy the category names', ok:'🏷 Tidy '+fmt(P.nCat+P.nGrp)+' row'+((P.nCat+P.nGrp)===1?'':'s')});
+}
+function catTidyDo(){
+  const P=catTidyPlan();
+  bsv('catbak', {t:new Date().toISOString(), nCat:P.nCat, nGrp:P.nGrp,
+    tally:tallyItems.map(t=>({name:t.name, category:t.category||'', unit:t.unit||''})),
+    raw:rawData.map(r=>({item:r.item, group:r.group||''})),
+    sizes:P.sizeOnly.map(s=>({item:s.item, had:(invData[norm(s.item)]||{}).sizeL}))});
+  P.sizeOnly.forEach(s=>{ const k=norm(s.item), iv=invData[k]||(invData[k]={});
+    if(iv.sizeL==null||iv.sizeL==='') iv.sizeL=Math.round(s.ml)/1000; });
+  tallyItems.forEach(t=>{ const to=catSimplify(t.category)||catSimplify(t.name); if(to) t.category=to; });
+  rawData.forEach(r=>{ const to=catSimplify(r.group)||catSimplify(r.item); if(to) r.group=to; });
+  bsv('tally',tallyItems); saveRaw(); bsv('inv',invData);
+  try{ rebuildRawIdx(); }catch(e){} try{ rebuildIndexes(); }catch(e){} try{ invalidateCalcCache(); }catch(e){}
+  try{ _bevIdxKey=''; }catch(e){}
+  closeModal(); route();
+  toast('Tidied', fmt(P.nCat)+' brand'+(P.nCat===1?'':'s')+' re-filed · '+fmt(P.nGrp)+' Item Master row'+(P.nGrp===1?'':'s')+' regrouped — ↩ Put the old names back is on this page','ok');
+}
+function catTidyUndo(){
+  const bak=bls('catbak',''); if(!bak||!bak.tally) return toast('Nothing to put back','','err');
+  const cm={}; bak.tally.forEach(x=>cm[norm(x.name)]=x);
+  tallyItems.forEach(t=>{ const x=cm[norm(t.name)]; if(!x) return;
+    t.category=x.category; if(x.unit) t.unit=x.unit; else delete t.unit; });
+  const gm={}; (bak.raw||[]).forEach(x=>gm[norm(x.item)]=x.group);
+  rawData.forEach(r=>{ const g=gm[norm(r.item)]; if(g!=null) r.group=g; });
+  (bak.sizes||[]).forEach(x=>{ const iv=invData[norm(x.item)]; if(!iv) return;
+    if(x.had==null||x.had==='') delete iv.sizeL; else iv.sizeL=x.had; });
+  bsv('tally',tallyItems); saveRaw(); bsv('inv',invData); bsv('catbak','');
+  try{ rebuildRawIdx(); }catch(e){} try{ rebuildIndexes(); }catch(e){} try{ invalidateCalcCache(); }catch(e){}
+  try{ _bevIdxKey=''; }catch(e){}
+  closeModal(); route(); toast('Put back','Every category and group name is as it was','ok');
+}
+/* the toolbar pair — Tidy, or ↩ when a backup is sitting there */
+function catTidyBtns(){
+  const bak=bls('catbak','');
+  return (bak&&bak.tally)
+    ? `<button class="btn btn-sm" style="border-color:var(--green);color:var(--green)" onclick="catTidyUndo()" title="Put every category and Item Master group name back as it was on ${esc(String(bak.t||'').slice(0,10))}">↩ Put the old names back</button>`
+    : `<button class="btn btn-sm" onclick="catTidyModal()" title="Give the Item Master's group column and Beverage Control's category ONE set of names — the app's twelve (WHISKY · GIN · RUM · BEER · DRAUGHT BEER …). Counts everything first and can be undone.">🏷 Tidy categories</button>`;
+}
 VIEWS.rawdata = () => {
   const q=iq.rd;
   // "blank" = the box shows NOTHING — no rate of its own, no invoice rate, no MRP (client, 2026-09-18 19:50: an item whose box shows a grey 4470 is not blank)
@@ -291,7 +413,7 @@ VIEWS.rawdata = () => {
       <div class="page-actions">${layDrop('rawdata')}<div class="search" style="width:210px">🔎<input id="searchBox" placeholder="Search item / group…" value="${esc(q)}" oninput="isearch('rd',this.value)"></div>
       <label class="btn btn-sm btn-gold" style="cursor:pointer" title="Your Liquor Inventory workbook (RAW DATA sheet: GROUP · ITEM DESCRIPTION) — the Item Master becomes exactly that list; names with data are renamed, not lost">📄 Sync from sheet<input type="file" accept=".xlsx,.xlsm,.xls,.csv" style="display:none" onchange="rawSheetUpload(this)"></label>
       <label class="btn btn-sm" style="cursor:pointer" title="Excel/CSV — item name + MRP columns; names auto-match">₹ MRP Import<input type="file" accept=".xlsx,.xls,.csv" style="display:none" onchange="uploadMrp(this)"></label>
-      <button class="btn btn-gold btn-sm" onclick="openRawAdd()">＋ New Item</button></div></div>
+      <button class="btn btn-gold btn-sm" onclick="openRawAdd()">＋ New Item</button>${catTidyBtns()}</div></div>
     ${bevDupNotice()}
     <div class="tabs noprint">${[['all','All ('+rawData.length+')'],['blank','⚠ Landing ₹ blank ('+nBlankP+')'],['set','✅ Landing ₹ set ('+(rawData.length-nBlankP)+')']].map(o=>`<div class="tab ${rdPriceF===o[0]?'active':''}" onclick="rdPriceTab('${o[0]}')">${o[1]}</div>`).join('')}${rdSelBarHtml()}</div>
     ${bodyHtml}`;
@@ -6328,7 +6450,7 @@ function bevIndex(list){                                   // list: an arbitrary
   const key=rawData.length+':'+_rawIdxVer;
   if(!list && _bevIdx && _bevIdxKey===key) return _bevIdx;
   const df={}; const items=(list||rawData).map(r=>{
-    const sz=bevSize(r.item)||bevSize(r.group)||0;
+    const sz=bevSize(r.item)||bevSize(r.group)||Math.round((sizeOf(r.item)||0)*1000)||0;   // the item's own stored size, so a plain group name costs nothing (v2.115.0)
     const toks=[...new Set(bevTokens(r.item).filter(t=>!BEV_PACK.has(t) && !(sz&&t===String(sz))))];
     toks.forEach(t=>df[t]=(df[t]||0)+1);
     let kind=bevKind(toks); if(!kind){ const gk=bevKind(bevTokens(r.group||'')); if(gk && gk!=='GIN' && gk!=='LIQ') kind=gk; }
@@ -6493,6 +6615,81 @@ function newItemCommit(res){
   if(any.length){ try{ invalidateCalcCache(); }catch(e){} }
   return {items:any.filter(r=>r.madeRaw).length, brands:any.filter(r=>r.madeBrand).length};
 }
+/* ---- the invoice line's own search of the Item Master (v2.114.0) ----
+   A BEVCO name that did not match offered nothing but "＋ new item", and the box was PRE-FILLED
+   with the cleaned BEVCO name. A <datalist> only offers options matching what is already in the
+   box, so that pre-fill left the list EMPTY and their own names could not be searched at all
+   (measured on their own case: "JIM BEAM HONEY 750 ML" → 0 of 252 names offered, while a plain
+   search for "JIM BEAM" finds two). Worse, bevcoMatch had meanwhile found a real candidate in
+   their Item Master and the "new" state threw it away unnamed.
+   So: the closest of THEIR names first, a live search as soon as they type, and "add as a new
+   item" left underneath as the fallback — match first, create second.
+   The list is IN FLOW: the preview table is a .table-wrap scroll box inside a .modal, and an
+   absolutely positioned list is clipped by either (v2.66.0, v2.100.1). */
+const BEV_SUG_MAX=7;
+/* plain search of the Item Master for what a person typed — exact, starts-with, contains, then words */
+function bevSearchMaster(q, max){
+  const Q=String(q||'').trim(); if(!Q) return [];
+  const qn=norm(Q), qu=Q.toUpperCase();
+  // only a DISTINCTIVE word may pull a name in: a size or a bare kind word (750, ML, WHISKY) is
+  // shared by half the list, and counting those made a name nobody keeps report "7 names match"
+  const toks=bevTokens(Q).filter(t=>!BEV_PACK.has(t) && !BEV_GENERIC.has(t) && !BEV_FORM.has(t) && !BEV_FLUFF.has(t) && !/^\d+$/.test(t));
+  const out=[];
+  rawData.forEach(r=>{
+    const it=String(r.item||''); if(!it) return;
+    const up=it.toUpperCase(); let s=0;
+    if(norm(it)===qn) s=100;
+    else if(up.indexOf(qu)===0) s=80;
+    else if(up.indexOf(qu)>=0) s=62;
+    else if(toks.length){ const rt=bevTokens(it);
+      const hit=toks.filter(t=>rt.some(x=>_bevTokEq(x,t))).length;
+      if(hit) s=12+Math.round(28*hit/toks.length)+(hit===toks.length?14:0); }
+    if(s) out.push({item:it, group:String(r.group||''), s:s});
+  });
+  out.sort((a,b)=> b.s-a.s || a.item.length-b.item.length || a.item.localeCompare(b.item));
+  return out.slice(0, max||BEV_SUG_MAX);
+}
+/* what one line offers: their typing once they have typed, else what the matcher itself found */
+function bevSugFind(bevName, typed){
+  const clean=bevcoCleanName(bevName), t=String(typed||'').trim();
+  if(t && norm(t)!==norm(clean)) return {why:'typed', q:t, hits:bevSearchMaster(t)};
+  let hits=[];
+  try{ const m=bevcoMatch(bevName,{all:true});
+    hits=(m.all||[]).filter(a=>a&&a.name).map(a=>({item:a.name, group:a.group||''}));
+    if(!hits.length && m.top && m.top.name) hits=[{item:m.top.name, group:m.top.group||''}];
+  }catch(e){}
+  if(!hits.length) hits=bevSearchMaster(clean);          // below even the matcher's floor — go by the plain words
+  return {why:'closest', q:clean, hits:hits.slice(0,BEV_SUG_MAX)};
+}
+function bevSugHtml(i, r){
+  const hits=r.hits||[];
+  const head = r.why==='typed'
+    ? (hits.length ? fmt(hits.length)+' of your Item Master names match <strong>'+esc(r.q)+'</strong>'
+                   : 'No Item Master name matches <strong>'+esc(r.q)+'</strong>')
+    : (hits.length ? 'Closest in your Item Master — click one if it is the same product'
+                   : 'Nothing close in your Item Master');
+  const rows = hits.map(h=>`<button type="button" class="o" data-n="${esc(h.item)}" onclick="bevSugPick(${i},this.getAttribute('data-n'))" title="Put this Item Master name on this invoice line">
+      <span class="nm">${esc(h.item)}</span><span class="gp">${esc(h.group)}</span></button>`).join('')
+    || `<div class="none">Type any part of a name to search your ${fmt(rawData.length)} Item Master names${r.why==='typed'?'':' — or leave it as it is and it is added as a new item below'}</div>`;
+  return `<div class="hd">${head}</div>${rows}`;
+}
+/* typing repaints it; once the box holds a real Item Master name there is nothing left to choose */
+function bevSugPaint(i){
+  const box=$('#bevSug'+i), inp=$('#bevMap'+i); if(!box||!inp) return;
+  const v=inp.value.trim();
+  if(v && findRawExact(v)){ box.style.display='none'; box.innerHTML=''; return; }
+  bevSugOpen(i);
+}
+/* focus opens it even on a line that already matched — they may want a different name */
+function bevSugOpen(i){
+  const box=$('#bevSug'+i), inp=$('#bevMap'+i); if(!box||!inp) return;
+  const x=(_bevInv&&_bevInv.items&&_bevInv.items[i])||{name:''};
+  box.style.display=''; box.innerHTML=bevSugHtml(i, bevSugFind(x.name, inp.value.trim()));
+}
+function bevSugPick(i, name){
+  const inp=$('#bevMap'+i); if(!inp) return;
+  inp.value=name; bevMapEdit(i);            // flips the pill to ✔ matched and hides the new-item row
+}
 function bevcoPreview(inv){
   _bevInv=inv;
   const ok=(a,b)=>Math.abs(a-b)<0.06;
@@ -6519,12 +6716,14 @@ function bevcoPreview(inv){
     const landE=Math.round(x.amount*factorP/(x.bots||1)*100)/100;                       // this line's landed rate — offered, never imposed
     const blankPrice=state!=='new' && !(invGet(mapped).land!=null && invGet(mapped).land!=='');
     if(blankPrice) nBlank++;
-    const priceBox=`<div id="bevPr${i}" style="margin-top:3px;${(state==='new'||blankPrice)?'':'display:none'}"><span class="muted" style="font-size:10.5px">${state==='new'?'Landing ₹/bot for this new item':'<span style=\"color:var(--amber)\">No landing ₹ in Item Master yet</span> — set it'}</span>
+    const priceBox=`<div id="bevPr${i}" style="margin-top:3px;${(state==='new'||blankPrice)?'':'display:none'}"><span class="muted" style="font-size:10.5px" id="bevPrL${i}">${state==='new'?'Landing ₹/bot for this new item':'<span style=\"color:var(--amber)\">No landing ₹ in Item Master yet</span> — set it'}</span>
           <input class="cell-input" id="bevLand${i}" style="width:84px;margin-left:4px" value="${landE}" title="Landing ₹ per bottle — the invoice's own landed rate is suggested; what you save here becomes the Item Master rate"></div>`;
-    const pill=state==='new'?`<span class="pill red" id="bevSt${i}">＋ new item — rename / pick category</span>`:state==='coll'?`<span class="pill amber" id="bevSt${i}" title="Two products on one name — this line and: ${esc(others.join(' · '))}. Give one of them its own Item Master name${m&&m.alt?' · maybe: '+esc(m.alt):''}">? 2 lines → one name</span>`:state==='guess'?`<span class="pill amber" id="bevSt${i}" title="Best guess — please check${m&&m.alt?' · or: '+esc(m.alt):''}">? check</span>`:`<span class="pill green" id="bevSt${i}">✔ ${state==='learned'?'remembered':'matched'}</span>`;
+    const sugOpen=(state==='new'||state==='guess'||state==='coll');   // a ✔ matched line needs no chooser — focusing the box still opens one
+    const pill=state==='new'?`<span class="pill red" id="bevSt${i}" title="Not found in your Item Master — the closest of your own names are offered below; pick one, or leave it to be created">＋ new item — or pick one of yours below</span>`:state==='coll'?`<span class="pill amber" id="bevSt${i}" title="Two products on one name — this line and: ${esc(others.join(' · '))}. Give one of them its own Item Master name${m&&m.alt?' · maybe: '+esc(m.alt):''}">? 2 lines → one name</span>`:state==='guess'?`<span class="pill amber" id="bevSt${i}" title="Best guess — please check${m&&m.alt?' · or: '+esc(m.alt):''}">? check</span>`:`<span class="pill green" id="bevSt${i}">✔ ${state==='learned'?'remembered':'matched'}</span>`;
     return `<tr><td style="font-size:11px">${esc(x.name)} ${pill}
-        <div style="margin-top:3px;display:flex;gap:6px;align-items:center"><input class="cell-input bmap ${(state==='guess'||state==='coll')?'bmap-guess':state==='new'?'bmap-new':''}" style="text-align:left;flex:1" list="rawItems" id="bevMap${i}" value="${esc(state==='new'?clean:mapped)}" placeholder="↳ Item Master name (blank = new item: ${esc(clean)})" oninput="bevMapEdit(${i})"></div>
-        <div id="bevNew${i}" style="margin-top:3px;${state==='new'?'':'display:none'}"><div class="muted" style="font-size:10.5px">Added under the name above to <strong>Item Master · Liquor Room · Tally Sheet · Beverage Control</strong></div>
+        <div style="margin-top:3px;display:flex;gap:6px;align-items:center"><input class="cell-input bmap ${(state==='guess'||state==='coll')?'bmap-guess':state==='new'?'bmap-new':''}" style="text-align:left;flex:1" id="bevMap${i}" value="${esc(state==='new'?clean:mapped)}" placeholder="↳ type to search your Item Master · blank = new item: ${esc(clean)}" title="Type any part of one of your own Item Master names to search them; a name that is not yours is added as a new item" oninput="bevMapEdit(${i})" onfocus="bevSugOpen(${i})"></div>
+        <div class="bevsug" id="bevSug${i}"${sugOpen?'':' style="display:none"'}>${sugOpen?bevSugHtml(i, bevSugFind(x.name,'')):''}</div>
+        <div id="bevNew${i}" style="margin-top:3px;${state==='new'?'':'display:none'}"><div class="muted" style="font-size:10.5px">Nothing above is the same product? Then it is added under the name above to <strong>Item Master · Liquor Room · Tally Sheet · Beverage Control</strong></div>
           <div class="bevnw"><span class="l">Item Master group</span>
           <select class="input" id="bevGrp${i}" onchange="bevGrpPick(${i})">${groupOpts(ggrp)}<option value="__new__">＋ New group…</option></select>
           <input class="cell-input" id="bevGrpNew${i}" style="display:none" placeholder="e.g. IMFL WHISKY 750 ML">
@@ -6535,13 +6734,13 @@ function bevcoPreview(inv){
       <td class="num muted" style="font-size:10.5px">${esc(x.caseBot)}</td><td class="num gold">₹${fmt(x.amount)}</td></tr>`; }).join('');
   const sum=[nSure?`<span style="color:var(--green)">${nSure} matched</span>`:'', nGuess?`<span style="color:var(--amber)">${nGuess} to check${nColl?' ('+nColl+' share one name)':''}</span>`:'', nNew?`<span style="color:var(--red)">${nNew} new → Item Master</span>`:''].filter(Boolean).join(' · ');
   modal('🧾 BEVCO Invoice — '+esc(inv.no||''),
-    `${nNew?`<div style="border:1px solid var(--red);background:var(--red-dim);border-radius:10px;padding:8px 12px;margin-bottom:8px;font-size:12px"><strong style="color:var(--red)">⚠ ${nNew} new product${nNew>1?'s':''} on this invoice</strong> — not in your Item Master yet. Check the name (rename it the way you write it) and pick the category on the red line${nNew>1?'s':''} below; on confirm ${nNew>1?'they are':'it is'} added to the <strong>Item Master · Liquor Room · Tally Sheet · Beverage Control</strong> together.</div>`:''}<div class="muted" style="font-size:11.5px;margin-bottom:8px">Dated <strong>${esc(inv.date||'—')}</strong> · ${inv.items.length} items · ${sum}<br>On confirm: items → Purchase · new names → Item Master · Liquor Room · Tally Sheet · Beverage Control automatically · <strong>prices already set in Item Master are never changed by an invoice</strong>${nBlank?' · <span style="color:var(--amber)">'+nBlank+' item'+(nBlank>1?'s have':' has')+' no landing ₹ yet — set below</span>':''}</div>
+    `${nNew?`<div style="border:1px solid var(--red);background:var(--red-dim);border-radius:10px;padding:8px 12px;margin-bottom:8px;font-size:12px"><strong style="color:var(--red)">⚠ ${nNew} new product${nNew>1?'s':''} on this invoice</strong> — not in your Item Master yet. The closest names already in your Item Master are listed under each red line — <strong>click one if it is the same product you already keep</strong>. Otherwise check the name (rename it the way you write it) and pick the category; on confirm ${nNew>1?'they are':'it is'} added to the <strong>Item Master · Liquor Room · Tally Sheet · Beverage Control</strong> together.</div>`:''}<div class="muted" style="font-size:11.5px;margin-bottom:8px">Dated <strong>${esc(inv.date||'—')}</strong> · ${inv.items.length} items · ${sum}<br>On confirm: items → Purchase · new names → Item Master · Liquor Room · Tally Sheet · Beverage Control automatically · <strong>prices already set in Item Master are never changed by an invoice</strong>${nBlank?' · <span style="color:var(--amber)">'+nBlank+' item'+(nBlank>1?'s have':' has')+' no landing ₹ yet — set below</span>':''}</div>
      <div class="table-wrap" style="max-height:340px;overflow:auto"><table class="tbl">
        <thead><tr><th>Item (map to Item Master)</th><th class="right">MRP/Bot</th><th class="right">Bot.</th><th class="right">Case-Bot</th><th class="right">Amount</th></tr></thead>
        <tbody>${rows}
        <tr style="background:var(--gold-dim);font-weight:700"><td>TOTAL — ${inv.items.length} items</td><td></td>
          <td class="num">${inv.calc.bots}</td><td></td><td class="num gold">₹ ${fmt(Math.round(inv.calc.base))}</td></tr>
-       </tbody></table></div>${rawNamesDatalist()}
+       </tbody></table></div>
      <div style="border-top:1px solid var(--gold-dim);margin-top:10px;padding-top:8px">
        ${chk('Items amount', Math.round(inv.items.reduce((a,x)=>a+x.amount,0)*100)/100, inv.calc.base)}
        ${inv.fees.rebate?chk('Less Rebate', inv.fees.rebate,null):''}
@@ -6572,7 +6771,12 @@ function bevMapEdit(i){ const inp=$('#bevMap'+i), nw=$('#bevNew'+i), st=$('#bevS
   const v=inp.value.trim(); const known=!!(v&&findRawExact(v)); const isNew=!known;   // blank or an unknown name = a new item under that name
   if(nw) nw.style.display=isNew?'':'none';
   inp.classList.toggle('bmap-new',isNew); if(known) inp.classList.remove('bmap-guess');
-  if(st){ if(known){ st.className='pill green'; st.textContent='✔ matched'; } else { st.className='pill red'; st.textContent='＋ new item — rename / pick category'; } }
+  if(st){ if(known){ st.className='pill green'; st.textContent='✔ matched'; } else { st.className='pill red'; st.textContent='＋ new item — or pick one of yours below'; } }
+  const pr=$('#bevPr'+i), prl=$('#bevPrL'+i);                    // the landing line follows the name (v2.114.0)
+  if(pr&&prl){ if(isNew){ pr.style.display=''; prl.innerHTML='Landing ₹/bot for this new item'; }
+    else { const have=(invGet(v).land!=null && invGet(v).land!=='');
+           pr.style.display=have?'none':''; prl.innerHTML='<span style="color:var(--amber)">No landing ₹ in Item Master yet</span> — set it'; } }
+  bevSugPaint(i);                                                // their own names, searched as they type (v2.114.0)
   if(isNew) bevCatSuggest(i); }                                  // the category follows the name they type (v2.74.0)
 function bevGrpPick(i){ setTimeout(function(){ bevCatSuggest(i); },0); const s=$('#bevGrp'+i), t=$('#bevGrpNew'+i); if(!s||!t) return; t.style.display=s.value==='__new__'?'':'none'; if(s.value==='__new__') t.focus(); }
 // which Item Master entry a preview line lands on — exact name wins; a typed name that is a SURE fuzzy

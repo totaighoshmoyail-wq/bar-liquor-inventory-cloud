@@ -1,5 +1,5 @@
 {
-  "version": "2.113.0",
-  "date": "2026-12-23",
-  "notes": "The Liquor Room’s Clear All now empties the Opening column only — every item name stays, here and on the Item Master. Purchases, issues, landing rates and receive names are all kept, so Received and Issued read exactly as before. ↩ Put the openings back undoes it."
+  "version": "2.115.0",
+  "date": "2026-12-24",
+  "notes": "One set of category names everywhere: the Item Master group column and Beverage Control category both read the app's twelve — WHISKY, VODKA, GIN, RUM, TEQUILA, BRANDY, LIQUEUR, BEER, DRAUGHT BEER, ALCOPOPS, WINE, BEVERAGE & CIGARETTE. Item Master → 🏷 Tidy categories counts every change first and can be undone. Also: a BEVCO invoice line that does not match now searches your own Item Master names."
 }
