@@ -1,5 +1,9 @@
 {
-  "version": "2.116.0",
+  "version": "2.117.0",
   "date": "2026-12-24",
-  "notes": "The old category names are gone by themselves: every device tidies its own names once, so the Item Master group column and Beverage Control category both read the app's twelve — no IMFL / OS / OSBI / BREEEZER and no sizes. A shelf that held two kinds (OS GIN &LIQ) is split by each bottle's own name, so the gins land in GIN and the tequilas in TEQUILA. Not one figure moves: a brand that would change from ml to pieces is held back and offered separately. ↩ Put the old names back is on the Item Master."
+  "notes": [
+    "Item Master: the toolbar is clear — the two category buttons moved to Settings → Category Names.",
+    "Item Master: the item search is dynamic — it filters the list as you type and suggests names with their group and rate.",
+    "Item Master: the page wears the Crown Seal head with Items · Groups · Landing set · Landing blank, and the sheet a premium skin in your own theme colours."
+  ]
 }

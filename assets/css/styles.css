@@ -1925,6 +1925,48 @@ body.env-web .topbar{box-shadow:inset 0 2px 0 var(--gold)}
   .posseal .band.dzband{flex-direction:column;gap:3px;text-align:center} }
 @media (max-width:560px){ .posseal .sg3{grid-template-columns:1fr} }
 
+/* ── v2.117.0 ── ITEM MASTER · the whole page, royal and theme-matched.
+   Client: "ai page a put old name back & 5 held back remove koro & search item ta dynamic koro &
+   page ta aro royal & attractive looks a koro very very premium a clour jano theme match kore".
+   Every colour here is a THEME TOKEN (--gold, --panel-2, --green, --red, --text-dim), never a
+   literal, so each of the app's themes keeps its own palette — that is what "theme match" means.
+   The head is the Liquor Room's Crown Seal (.lrseal), as on POS Upload (v2.101.0): the inner
+   rule, the four corner diamonds, the ribbon and the .sc figure cards are rules the client already
+   has on two pages, so only the 4-up grid and the sheet's skin are this page's own. */
+.rdseal{padding:12px 16px 12px;margin-bottom:12px}
+.rdseal .rib{margin-bottom:10px}
+.rdseal .rib .tt{font-family:Georgia,'Times New Roman',serif;font-size:12.5px;letter-spacing:3.2px;
+  text-transform:uppercase;color:var(--gold);white-space:nowrap}
+.rdseal .rib .tt:before{content:'❖';margin-right:9px;font-size:9px;vertical-align:2px;opacity:.85}
+.rdseal .sg4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:0 4px}
+.rdseal .sc{padding:9px 13px 8px;border-radius:11px}
+.rdseal .sc .v{font-size:25px}
+.rdseal .sc .n{font-size:10px;color:var(--text-dim);letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rdseal .sc.is.tap .n strong{color:var(--red);font-weight:600}
+@media (max-width:980px){ .rdseal .sg4{grid-template-columns:repeat(2,minmax(0,1fr))} }
+@media (max-width:520px){ .rdseal .sg4{grid-template-columns:1fr} }
+/* the item search, in the Liquor Room's own bar (v2.88.0), pinned under the topbar */
+.lrfind.rdfind{margin:0 0 10px}
+/* the sheet in the Issue Register's premium hand (v2.100.0) — colour and weight only, no column
+   and no figure moves. Scoped .rdroyal because .tbl.rawhead is shared with the Liquor Room. */
+.rdroyal{border-color:color-mix(in srgb,var(--gold) 34%,var(--border))}
+.rdroyal .tbl thead th{background:linear-gradient(180deg,color-mix(in srgb,var(--gold) 13%,var(--bg-2)),color-mix(in srgb,var(--gold) 5%,var(--bg-2)));
+  color:var(--gold);font-family:Georgia,'Times New Roman',serif;letter-spacing:.09em;text-transform:uppercase;
+  border-bottom:3px double color-mix(in srgb,var(--gold) 58%,transparent)}
+.rdroyal .tbl tbody tr{transition:background .13s ease,box-shadow .13s ease}
+.rdroyal .tbl tbody tr:not(.grp-row):nth-of-type(even){background:color-mix(in srgb,var(--gold) 2.5%,transparent)}
+.rdroyal .tbl tbody tr:not(.grp-row):hover,.rdroyal .tbl tbody tr:not(.grp-row):focus-within{background:color-mix(in srgb,var(--gold) 7%,transparent);box-shadow:inset 3px 0 0 var(--gold)}
+.rdroyal .tbl tbody td{padding-top:5px;padding-bottom:5px}
+.rdroyal .tbl tbody tr:hover td:nth-child(3) strong{color:var(--gold-soft)}
+.rdroyal .tbl td:nth-child(7),.rdroyal .tbl th:nth-child(7){background:color-mix(in srgb,var(--gold) 6%,transparent);
+  box-shadow:inset 1px 0 0 color-mix(in srgb,var(--gold) 26%,transparent)}
+.rdroyal .tbl .grp-row td{background:linear-gradient(90deg,color-mix(in srgb,var(--gold) 11%,transparent),transparent);
+  font-family:Georgia,'Times New Roman',serif;letter-spacing:.06em;color:var(--gold-soft);
+  border-top:1px solid color-mix(in srgb,var(--gold) 26%,transparent)}
+.rdroyal .tbl .grp-row .rdcnt{font-family:'Inter',sans-serif;letter-spacing:0}
+.rdroyal .cell-input:focus{border-color:var(--gold);box-shadow:0 0 0 2px color-mix(in srgb,var(--gold) 22%,transparent)}
+@media print{ .rdroyal .tbl tbody tr:hover{background:none;box-shadow:none} }
+
 /* the loaded list, in the Issue Register's premium hand (v2.100.0) — colour and weight only */
 /* a bucket draws every one of its rows (so the search can reach them all, v2.100.1) and scrolls */
 .posbucket{max-height:330px;overflow-y:auto;scrollbar-width:thin;margin:-2px 0 0;padding-right:6px}

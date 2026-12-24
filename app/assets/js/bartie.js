@@ -6,7 +6,7 @@
 const $  = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 let CHARTS = [];
-const APP_VERSION='2.116.0';  // keep in sync with version.json when releasing an update
+const APP_VERSION='2.117.0';  // keep in sync with version.json when releasing an update
 // the client's hosted app folder — used by the update check whenever cfg.updateUrl is blank
 const UPDATE_URL_DEFAULT = 'https://totaighoshmoyail-wq.github.io/bar-liquor-inventory-cloud/app';
 // which copy is this? file:// = the desktop app on this computer, anything else = the hosted website (v2.34.0)
@@ -3585,6 +3585,14 @@ create policy "blis anon" on blis_sync
           ⚠️ Anyone holding this key can read the data — share it only inside your team.
         </div>
       </details>`},
+
+    /* v2.117.0 — the two category buttons used to sit on the Item Master toolbar; the client asked
+       for that toolbar cleared ("ai page a put old name back & 5 held back remove koro"). They are
+       not deleted, because ↩ is the only way back from a pass that runs by itself — they live here. */
+    {k:'cats', ico:'🏷', t:'Category Names', s:`${typeof CATEGORIES!=='undefined'?CATEGORIES.length:12} names`, body:`
+      <p class="muted" style="font-size:11.5px;margin:0 0 10px">The Item Master's <strong>group</strong> column and Beverage Control's <strong>category</strong> read one set of names: ${typeof CATEGORIES!=='undefined'?CATEGORIES.map(esc).join(' · '):''}. Each device tidies its own names once, by itself — nothing to press.</p>
+      <div class="flex gap-8" style="flex-wrap:wrap">${typeof catTidyBtns==='function'?catTidyBtns():''}</div>
+      <p class="muted" style="font-size:11.5px;margin-top:10px">↩ puts every old group and category name back exactly as it was. <strong>🍺 held back</strong> shows only when a brand would change from ml to pieces by being moved — pressing it changes Consumption and Variance for those brands, so it names them and asks first.</p>`},
 
     {k:'month', ico:'📅', t:'Month Close', s:`${monthsN} closed month${monthsN===1?'':'s'}`, body:`
       <div class="flex between items-center" style="margin-bottom:10px"><p class="muted" style="font-size:11.5px;margin:0">${monthsN} closed month${monthsN===1?'':'s'} archived</p>

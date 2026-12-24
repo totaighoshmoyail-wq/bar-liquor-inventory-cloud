@@ -484,19 +484,157 @@ function catTidyBtns(){
     : `<button class="btn btn-sm" onclick="catTidyModal()" title="Give the Item Master's group column and Beverage Control's category ONE set of names — the app's twelve (WHISKY · GIN · RUM · BEER · DRAUGHT BEER …). Counts everything first and can be undone.">🏷 Tidy categories</button>`;
   return main + (held?`<button class="btn btn-sm" style="border-color:var(--amber);color:var(--amber)" onclick="catTidyHeldModal()" title="${held} brand${held===1?'':'s'} kept ${held===1?'its':'their'} old category because moving ${held===1?'it':'them'} would change what ${held===1?'it is':'they are'} counted in — and that changes Consumption and Variance. Open to see them and decide.">🍺 ${held} held back</button>`:'');
 }
+/* ---- the Item Master's own item search (v2.117.0) ----
+   Client, with the page on screen: "search item ta dynamic koro". It was one 210px cell of the
+   toolbar calling isearch('rd',…), which rebuilds the whole page on every keystroke and answers
+   nothing until the rows below redraw. This is the Liquor Room's bar (v2.88.0) and the Liquor
+   Room's rule: the sheet draws EVERY row and the search only HIDES — hiding alone can only narrow
+   what is drawn, where a full re-render with a query left only the matches in the page, so
+   backspacing lost rows (v2.90.0). The list under the box carries each item's group and the
+   landing rate, which is what this page is for. */
+var _rdFindOpen = false, _rdFindSel = -1, _rdFindMine = false;
+const RD_FIND_MAX = 8;
+function rdFindHits(q){
+  const nq = norm(q || ''); if(!nq) return [];
+  const a = [], b = [], c = [];
+  rawData.forEach(r => { const n = norm(r.item);
+    if(n.startsWith(nq)) a.push(r);                        // the name begins with it — first
+    else if(n.includes(nq)) b.push(r);                     // the name carries it
+    else if(norm(r.group || '').includes(nq)) c.push(r);   // only the group matches — last
+  });
+  return a.concat(b, c).slice(0, RD_FIND_MAX).map(r => ({
+    item:r.item, grp:r.group || '', land:landOf(r.item), own:landSetOf(r.item)!=null }));
+}
+function rdFindDD(q){
+  if(!_rdFindOpen || !q) return '';
+  const H = rdFindHits(q);
+  if(!H.length) return `<div class="msdd lrdd open"><div class="none">No item or group of that name — the sheet below is empty too.</div></div>`;
+  return `<div class="msdd lrdd open">${H.map((h,i)=>`<div class="o${i===_rdFindSel?' on':''}" data-n="${esc(h.item)}" title="Show only this item" onmousedown="event.preventDefault();rdFindPick(this.getAttribute('data-n'))">
+      <span class="nm">${esc(h.item)}</span><span class="gp">${esc(h.grp)}</span><span class="st${h.land?'':' z'}">${h.land?('₹ '+fmt(Math.round(h.land))):'no rate'}${h.own?'<small>yours</small>':''}</span></div>`).join('')}</div>`;
+}
+function _rdFindPut(){ _rdFindMine=true; const b=document.getElementById('searchBox');
+  if(b){ b.focus(); try{ b.setSelectionRange(b.value.length,b.value.length); }catch(e){} } _rdFindMine=false; }
+/* Show or hide the rows that are already there. Returns the number of item rows left on the sheet,
+   or -1 when this layout has no sheet (cards / accordion / two-pane), where the whole-page road is
+   still the only one. SL is renumbered as it goes, or a filtered sheet reads 1 · 4 · 9. */
+function rdSheetFilter(){
+  const tb=document.querySelector('#view .rdroyal .tbl.rawhead tbody'); if(!tb) return -1;
+  const nq=iq.rd?norm(iq.rd):'';
+  const rows=tb.children; let shown=0, gi=-1; const groups=[];
+  for(let i=0;i<rows.length;i++){
+    const r=rows[i];
+    if(r.classList.contains('grp-row')){ groups.push({row:r, n:0, sel:0}); gi=groups.length-1; continue; }
+    const cb=r.querySelector('.rdsel'); if(!cb) continue;
+    const name=cb.getAttribute('data-n')||'', grp=cb.getAttribute('data-g')||'';
+    const hit = !nq || name.includes(nq) || norm(grp).includes(nq);   // the sheet's own rule (groupRaw)
+    r.style.display = hit?'':'none';
+    if(hit){ shown++; const sl=r.querySelector('.rdsl'); if(sl) sl.textContent=shown;
+      if(gi>=0){ groups[gi].n++; if(cb.checked) groups[gi].sel++; } }
+  }
+  groups.forEach(g=>{ g.row.style.display = g.n?'':'none';
+    const c=g.row.querySelector('.rdcnt'); if(c) c.textContent='· '+fmt(g.n);
+    const b=g.row.querySelector('.rdselg'); if(b) b.checked = g.n>0 && g.sel===g.n; });
+  const all=document.getElementById('rdSelAll'); if(all) all.checked = shown>0 && _rdSelShownAll();
+  return shown;
+}
+function _rdSelShown(){ return [...document.querySelectorAll('#view .rdsel')].filter(x=>{ const tr=x.closest('tr'); return !tr || tr.style.display!=='none'; }); }
+function _rdSelShownAll(){ const s=_rdSelShown(); return s.length>0 && s.every(x=>x.checked); }
+function rdFindCntPaint(shown){
+  const c=document.querySelector('#view .rdfind .cnt'); if(!c) return;
+  const has=!!iq.rd;
+  c.className='cnt'+(has&&!shown?' no':'');
+  c.innerHTML = has ? (shown ? '<strong>'+fmt(shown)+'</strong> of '+fmt(rawData.length)+' items' : 'nothing matches that name')
+                    : '<strong>'+fmt(shown)+'</strong> items';
+}
+function rdFindDDPaint(){ const h=document.getElementById('rdddHost'); if(h) h.innerHTML=rdFindDD(iq.rd); }
+/* The ✕ is drawn with the bar, and the bar is not rebuilt while they type — so it has to be put
+   in and taken out here, or a live search has no way to clear itself but Esc. Found in the real
+   browser, not the harness: the markup was right and the button simply was never created. */
+function rdFindClrPaint(){
+  const bar=document.querySelector('#view .rdfind'); if(!bar) return;
+  const has=!!iq.rd, btn=bar.querySelector('.clr');
+  bar.classList.toggle('on', has);
+  if(has && !btn){ const b=document.createElement('button');
+    b.className='clr'; b.title='Clear the search (Esc)'; b.textContent='✕';
+    b.onclick=function(){ rdFindClear(); };
+    bar.insertBefore(b, bar.querySelector('.cnt'));
+  } else if(!has && btn) btn.remove();
+}
+function rdFindType(v){
+  _rdFindOpen=true; _rdFindSel=-1; iq.rd=v;
+  const shown=rdSheetFilter();
+  if(shown<0){ isearch('rd', v); return; }      // no sheet on this layout — the whole page it is
+  rdFindDDPaint(); rdFindCntPaint(shown); rdFindClrPaint();
+}
+function rdFindFocus(){ if(_rdFindMine) return; if(iq.rd && !_rdFindOpen){ _rdFindOpen=true; routeQuiet(); _rdFindPut(); } }
+function rdFindHide(){ _rdFindOpen=false; _rdFindSel=-1; const d=document.querySelector('.rdfind .lrdd'); if(d) d.classList.remove('open'); }
+/* a re-render removes the focused input, which Chrome reports as a blur — ask where the cursor
+   actually ended up rather than trust the event (v2.88.0) */
+function rdFindBlur(){ setTimeout(function(){
+  const b=document.getElementById('searchBox');
+  if(b && document.activeElement===b) return;
+  rdFindHide();
+}, 170); }
+function rdFindGo(q){                            // one road for pick / clear / Esc
+  iq.rd=String(q||'');
+  const b=document.getElementById('searchBox'); if(b) b.value=iq.rd;
+  const shown=rdSheetFilter();
+  if(shown<0){ routeQuiet(); _rdFindPut(); return; }
+  rdFindDDPaint(); rdFindCntPaint(shown); rdFindClrPaint();
+  _rdFindPut();
+}
+function rdFindPick(name){ _rdFindOpen=false; _rdFindSel=-1; rdFindGo(name); }
+function rdFindClear(){ _rdFindOpen=false; _rdFindSel=-1; rdFindGo(''); routeQuiet(); }
+function rdFindKey(e){
+  const dd = document.querySelector('.rdfind .lrdd.open');
+  const opts = dd ? [].slice.call(dd.querySelectorAll('.o')) : [];
+  if(e.key==='ArrowDown' || e.key==='ArrowUp'){
+    if(!opts.length) return;
+    e.preventDefault(); e.stopPropagation();
+    _rdFindSel = e.key==='ArrowDown' ? Math.min(_rdFindSel+1, opts.length-1) : Math.max(_rdFindSel-1, 0);
+    opts.forEach((o,i)=>o.classList.toggle('on', i===_rdFindSel));
+    try{ opts[_rdFindSel].scrollIntoView({block:'nearest'}); }catch(err){}
+    return;
+  }
+  if(e.key==='Enter'){ e.preventDefault(); e.stopPropagation();
+    if(_rdFindSel>=0 && opts[_rdFindSel]) rdFindPick(opts[_rdFindSel].getAttribute('data-n')); else rdFindHide();
+    return; }
+  if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation();
+    if(dd) rdFindHide(); else rdFindClear(); }
+}
+function rdFindBar(q, shown){
+  const has = !!q;
+  return `<div class="lrfind rdfind noprint${has?' on':''}">
+    <span class="ic">🔎</span>
+    <div class="bx">
+      <input id="searchBox" autocomplete="off" spellcheck="false" value="${esc(q)}"
+        placeholder="Search your items — type a name or a group, the list filters as you type…"
+        oninput="rdFindType(this.value)" onkeydown="rdFindKey(event)" onfocus="rdFindFocus()" onblur="rdFindBlur()">
+      <span id="rdddHost">${rdFindDD(q)}</span>
+    </div>
+    ${has?`<button class="clr" onclick="rdFindClear()" title="Clear the search (Esc)">✕</button>`:''}
+    <span class="cnt${has&&!shown?' no':''}" title="${has?'rows on the sheet below that match what you typed':'items on the sheet below'}">${
+      has ? (shown ? `<strong>${fmt(shown)}</strong> of ${fmt(rawData.length)} items` : `nothing matches that name`)
+          : `<strong>${fmt(shown)}</strong> items`}</span>
+  </div>`;
+}
 VIEWS.rawdata = () => {
   const q=iq.rd;
   // "blank" = the box shows NOTHING — no rate of its own, no invoice rate, no MRP (client, 2026-09-18 19:50: an item whose box shows a grey 4470 is not blank)
   const hasPrice=r=> landOf(r.item)>0;
   const nBlankP=rawData.filter(r=>!hasPrice(r)).length;
-  const groups=groupRaw(r=> (!q || norm(r.item).includes(norm(q)) || norm(r.group).includes(norm(q))) && (rdPriceF==='all' || (rdPriceF==='blank'?!hasPrice(r):hasPrice(r))));
+  // THE SHEET DRAWS EVERY ROW and rdSheetFilter() hides — hiding alone can only narrow what is
+  // drawn (v2.90.0). The card / accordion / two-pane layouts have no sheet, so there the query is
+  // still applied at build; _rdHasSheet says which road this render is on.
+  const _rdLay=pageLay('rawdata'), _rdHasSheet=(_rdLay==='def'||_rdLay==='dense');
+  const groups=groupRaw(r=> ((_rdHasSheet || !q) || norm(r.item).includes(norm(q)) || norm(r.group).includes(norm(q))) && (rdPriceF==='all' || (rdPriceF==='blank'?!hasPrice(r):hasPrice(r))));
   let sl=0, shownN=0, shownSel=0;
   const body=groups.map(g=>`
-    <tr class="grp-row"><td colspan="8"><input type="checkbox" class="rdselg selcb" data-g="${esc(g.group)}" ${g.items.every(r=>_rdSel.has(norm(r.item)))?'checked':''} title="Select this group" onchange="rdSelGroup(this)"> ${g.group} <span class="muted">· ${g.items.length}</span></td></tr>
+    <tr class="grp-row"><td colspan="8"><input type="checkbox" class="rdselg selcb" data-g="${esc(g.group)}" ${g.items.every(r=>_rdSel.has(norm(r.item)))?'checked':''} title="Select this group" onchange="rdSelGroup(this)"> ${g.group} <span class="muted rdcnt">· ${g.items.length}</span></td></tr>
     ${g.items.map(r=>{ const i=rawData.indexOf(r); sl++; shownN++; if(_rdSel.has(norm(r.item))) shownSel++;
       return `<tr>
         <td style="width:34px"><input type="checkbox" class="rdsel selcb" data-n="${esc(norm(r.item))}" data-g="${esc(g.group)}" ${_rdSel.has(norm(r.item))?'checked':''} title="Select" onchange="rdSelToggle(this)"></td>
-        <td class="muted num" style="width:44px">${sl}</td>
+        <td class="muted num rdsl" style="width:44px">${sl}</td>
         <td><strong>${r.item}</strong></td>
         <td><span class="pill gray">${r.group}</span></td>
         <td class="num"><input class="cell-input" style="width:70px" value="${sizeOf(r.item).toFixed(2)}" onchange="invSetRaw(${i},'sizeL',this.value);route()" title="bottle size (litres)"></td>
@@ -504,8 +642,8 @@ VIEWS.rawdata = () => {
         <td class="num"><input class="cell-input" style="width:74px;color:var(--gold)" value="${invGet(r.item).land!=null?invGet(r.item).land:''}" placeholder="${landOf(r.item)?Math.round(landOf(r.item)*100)/100:'₹'}" onchange="invSetRaw(${i},'land',this.value)" title="${landSetOf(r.item)!=null?'Your rate — values this item on every stock page':'Automatic (grey): the latest BEVCO invoice rate, or MRP — type a rate to make it yours'}"></td>
         <td class="right" style="width:52px"><button class="btn btn-danger btn-sm" onclick="delRaw(${i})">✕</button></td>
       </tr>`; }).join('')}`).join('');
-  const lay=pageLay('rawdata');
-  const defCard=`<div class="card"><div class="table-wrap" style="max-height:640px;overflow-y:auto"><table class="tbl rawhead">
+  const lay=_rdLay;
+  const defCard=`<div class="card rdroyal"><div class="table-wrap" style="max-height:640px;overflow-y:auto"><table class="tbl rawhead">
       <thead><tr><th style="width:34px"><input type="checkbox" id="rdSelAll" class="selcb" ${shownN&&shownSel===shownN?'checked':''} title="Select all shown" onchange="rdSelAll(this.checked)"></th><th style="width:44px" class="right">SL</th><th>Item</th><th style="width:200px">Group</th><th class="right" style="width:90px">Bottle (L)</th><th class="right" style="width:86px">MRP ₹</th><th class="right" style="width:96px">Landing ₹/bot</th><th style="width:52px"></th></tr></thead>
       <tbody>${body}</tbody></table></div></div>`;
   let bodyHtml;
@@ -518,14 +656,27 @@ VIEWS.rawdata = () => {
         return `<div class="flex between items-center" style="padding:4px 0;border-bottom:1px solid var(--border-soft);font-size:12px;gap:8px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis">${r.item}</span><span class="nowrap"><input class="cell-input" style="width:56px" value="${sizeOf(r.item).toFixed(2)}" title="bottle (L)" onchange="invSetRaw(${i},'sizeL',this.value)"> <input class="cell-input" style="width:60px" value="${invGet(r.item).mrp!=null?invGet(r.item).mrp:''}" placeholder="₹" title="MRP (₹)" onchange="invSetRaw(${i},'mrp',this.value)"> <button class="btn btn-danger btn-sm" onclick="delRaw(${i})">✕</button></span></div>`; }).join('') }));
     bodyHtml=renderLay('rawdata',lay,grp,{listTitle:'Groups'});
   }
+  const nSet=rawData.length-nBlankP, nGrp=rawGroups().length;
+  const card=(cls,label,val,note,tab)=>`<div class="sc ${cls}${tab?' tap':''}"${tab?` onclick="rdPriceTab('${tab}')" title="Show only these"`:''}>
+      <div class="l">${label}</div><div class="v">${fmt(val)}</div><div class="n">${note}</div></div>`;
   return `
-    <div class="page-head"><div><h1>Item Master</h1><p>${rawData.length} items in ${rawGroups().length} groups. Liquor Room, Bar Stock Issue & Purchase all match against these names. <strong>Landing ₹/bot set here is the rate every page values with.</strong></p></div>
-      <div class="page-actions">${layDrop('rawdata')}<div class="search" style="width:210px">🔎<input id="searchBox" placeholder="Search item / group…" value="${esc(q)}" oninput="isearch('rd',this.value)"></div>
+    <div class="page-head"><div><h1>Item Master</h1><p>Liquor Room, Bar Stock Issue &amp; Purchase all match against these names. <strong>Landing ₹/bot set here is the rate every page values with.</strong></p></div>
+      <div class="page-actions">${layDrop('rawdata')}
       <label class="btn btn-sm btn-gold" style="cursor:pointer" title="Your Liquor Inventory workbook (RAW DATA sheet: GROUP · ITEM DESCRIPTION) — the Item Master becomes exactly that list; names with data are renamed, not lost">📄 Sync from sheet<input type="file" accept=".xlsx,.xlsm,.xls,.csv" style="display:none" onchange="rawSheetUpload(this)"></label>
       <label class="btn btn-sm" style="cursor:pointer" title="Excel/CSV — item name + MRP columns; names auto-match">₹ MRP Import<input type="file" accept=".xlsx,.xls,.csv" style="display:none" onchange="uploadMrp(this)"></label>
-      <button class="btn btn-gold btn-sm" onclick="openRawAdd()">＋ New Item</button>${catTidyBtns()}</div></div>
+      <button class="btn btn-gold btn-sm" onclick="openRawAdd()">＋ New Item</button></div></div>
+    <div class="card lrseal rdseal noprint"><i class="cd tl"></i><i class="cd tr"></i><i class="cd bl"></i><i class="cd br"></i>
+      <div class="rib"><span class="ln"></span><span class="tt">Item Master</span><span class="ln r"></span></div>
+      <div class="sg4">
+        ${card('cl','Items',rawData.length,'names every page matches against','all')}
+        ${card('','Groups',nGrp,nGrp?esc(rawGroups().slice(0,3).join(' · '))+(nGrp>3?' …':''):'no groups yet','')}
+        ${card('rv','Landing ₹ set',nSet,nSet?'valued at your own rate':'none set yet','set')}
+        ${card('is','Landing ₹ blank',nBlankP,nBlankP?'<strong>type a rate →</strong>':'every item has a rate','blank')}
+      </div>
+    </div>
     ${bevDupNotice()}
-    <div class="tabs noprint">${[['all','All ('+rawData.length+')'],['blank','⚠ Landing ₹ blank ('+nBlankP+')'],['set','✅ Landing ₹ set ('+(rawData.length-nBlankP)+')']].map(o=>`<div class="tab ${rdPriceF===o[0]?'active':''}" onclick="rdPriceTab('${o[0]}')">${o[1]}</div>`).join('')}${rdSelBarHtml()}</div>
+    <div class="tabs noprint">${[['all','All ('+rawData.length+')'],['blank','⚠ Landing ₹ blank ('+nBlankP+')'],['set','✅ Landing ₹ set ('+nSet+')']].map(o=>`<div class="tab ${rdPriceF===o[0]?'active':''}" onclick="rdPriceTab('${o[0]}')">${o[1]}</div>`).join('')}${rdSelBarHtml()}</div>
+    ${_rdHasSheet?rdFindBar(q, shownN):`<div class="page-actions" style="justify-content:flex-end;margin-bottom:10px"><div class="search" style="width:260px">🔎<input id="searchBox" placeholder="Search item / group…" value="${esc(q)}" oninput="isearch('rd',this.value)"></div></div>`}
     ${bodyHtml}`;
 };
 // the price tabs: ⚠ blank selects every item without a rate of its own (client, 2026-09-18 19:30: "landing blank-e click korle blank all item
@@ -583,8 +734,12 @@ function delRaw(i){ rawRemoveAsk(i); }
 var _rdSel=new Set();
 function _selMany(set, list, on){ list.forEach(cb=>{ cb.checked=on; const k=cb.getAttribute('data-n'); if(on) set.add(k); else set.delete(k); }); }
 function rdSelToggle(cb){ _selMany(_rdSel,[cb],cb.checked); rdSelSync(); }
-function rdSelAll(on){ _selMany(_rdSel,[...document.querySelectorAll('#view .rdsel')],on); document.querySelectorAll('#view .rdselg').forEach(x=>{ x.checked=on; }); rdSelSync(); }
-function rdSelGroup(cb){ const g=cb.getAttribute('data-g'); _selMany(_rdSel,[...document.querySelectorAll('#view .rdsel')].filter(x=>x.getAttribute('data-g')===g),cb.checked); rdSelSync(); }
+/* SHOWN means SHOWN. The sheet draws every row and the search only hides (v2.117.0), so a tick
+   that said "all" over a filtered sheet would quietly take the hidden ones too — and this is the
+   road to 🗑 Delete selected. _rdSelShown() is the visible rows, and only those are touched. */
+function rdSelAll(on){ _selMany(_rdSel,_rdSelShown(),on);
+  document.querySelectorAll('#view .rdselg').forEach(x=>{ const tr=x.closest('tr'); if(!tr || tr.style.display!=='none') x.checked=on; }); rdSelSync(); }
+function rdSelGroup(cb){ const g=cb.getAttribute('data-g'); _selMany(_rdSel,_rdSelShown().filter(x=>x.getAttribute('data-g')===g),cb.checked); rdSelSync(); }
 function rdSelClear(){ _rdSel.clear(); document.querySelectorAll('#view .rdsel, #view .rdselg, #rdSelAll').forEach(x=>{ x.checked=false; }); rdSelSync(); }
 function rdSelBarHtml(){ const n=_rdSel.size; return `<span class="selbar" id="rdSelBar" style="${n?'':'display:none'}"><strong id="rdSelN">${n}</strong> selected<button class="btn btn-sm seldel" onclick="rdSelDelete()">🗑 Delete selected</button><button class="btn btn-sm" onclick="rdSelClear()">Clear</button></span>`; }
 function rdSelSync(){ const b=$('#rdSelBar'); if(!b) return; b.style.display=_rdSel.size?'':'none'; const n=$('#rdSelN'); if(n) n.textContent=_rdSel.size; }
@@ -3096,6 +3251,11 @@ const LR_HEADS=[['ledger','① Royal Ledger'],['seal','② Crown Seal'],['flow',
 function lrHeadNow(){ return LR_HEADS.some(o=>o[0]===pref.lrHead) ? pref.lrHead : 'ledger'; }
 function setLrHead(v){ pref.lrHead=v; bsv('pref',pref); route(); }
 function setLrLook(v){ pref.lrLook=v; bsv('pref',pref); route(); }
+/* pin the Item Master's find bar exactly under the topbar — measured, not guessed (v2.88.0) */
+AFTER.rawdata = () => {
+  const tb=document.querySelector('.topbar'), fb=document.querySelector('#view .rdfind');
+  if(tb && fb && getComputedStyle(fb).position==='sticky') fb.style.top=Math.round(tb.getBoundingClientRect().height)+'px';
+};
 AFTER.liquorroom = () => {
   /* pin the find bar exactly under the topbar: its height is 77.8px in the app's own skin but moves
      with the edition and the theme, so it is measured, not guessed. Must stay ABOVE the two early
