@@ -270,9 +270,10 @@ const CAT_TIDY=[
   [/DRAUGHT|DRAFT/,                                        'DRAUGHT BEER'],
   [/CIGARETTE|BEVERAGE|SOFT|WATER|COKE|TONIC|ENERGY|JUICE|SODA|GINGER ALE/, 'BEVERAGE & CIGARETTE'],
   [/ALCOPOP|BRE+ZER|\bLAB\b/,                              'ALCOPOPS'],
+  [/WHISKY|WHISKEY|BOURBON|SCOTCH/,                        'WHISKY'],
   [/BEER|LAGER|PILSNER|\bALE\b|STOUT|CIDER/,               'BEER'],
   [/WINE|CHAMPAGNE|SPARKLING|PROSECCO|SANGRIA|VERMOUTH/,   'WINE'],
-  [/WHISK|BOURBON|SCOTCH|MALT|\bRYE\b/,                    'WHISKY'],
+  [/WHISK|MALT|\bRYE\b/,                                   'WHISKY'],
   [/VODKA/,                                                'VODKA'],
   [/TEQUILA|MEZCAL/,                                       'TEQUILA'],
   [/BRANDY|COGNAC|ARMAGNAC/,                               'BRANDY'],
@@ -283,19 +284,41 @@ const CAT_TIDY=[
 function catSimplify(s){ const u=String(s||'').toUpperCase();
   for(let i=0;i<CAT_TIDY.length;i++) if(CAT_TIDY[i][0].test(u)) return CAT_TIDY[i][1];
   return ''; }
+/* A COMBINED SHELF IS DECIDED PER ITEM (v2.116.0). A group whose name joins two DIFFERENT kinds
+   with & or / — "OS GIN &LIQ 750 ML" — is not one category: on Traffic those five groups hold 53
+   items, and taking the group's word for it filed 12 real gins and 10 tequilas under LIQUEUR,
+   leaving GIN with 8 of the 25 bottles that belong to it. There the ITEM's own name decides and
+   the group is only the fallback (APEROL, BAILEYS, CAMPARI, JAGERMEISTER say nothing, so they stay
+   LIQUEUR, which is right). EVERYWHERE ELSE THE GROUP STILL WINS, and that is not timidity: an
+   item name is not always the better word — "KINGFISHER ULTRA GOLD BEER - 30000 ML" sits in
+   DRAUGHT BEER 30 and IS a keg, and BEER is counted in pieces while DRAUGHT BEER is counted in ml.
+   "BRANDY / COGNAC" and "BOURBON / TENNESSEE WHISKY" name ONE kind twice, so they are not mixed
+   and nothing about them changes. */
+function catParts(s){ return [...new Set(String(s||'').split(/[&\/]+/).map(x=>catSimplify(x)).filter(Boolean))]; }
+function catIsMixed(s){ return catParts(s).length>1; }
+function catPick(own, group){
+  if(catIsMixed(group)){ const o=catSimplify(own); if(o) return o; }
+  return catSimplify(group)||catSimplify(own); }
 /* every change this would make, counted on the LIVE data before anything is written */
 function catTidyPlan(){
   const cats={}, grps={}, units=[], unmapped=[];
-  tallyItems.forEach(t=>{ const from=String(t.category||'').trim(), to=catSimplify(from)||catSimplify(t.name);
+  tallyItems.forEach(t=>{ const from=String(t.category||'').trim(), to=catPick(t.name, from);
     if(!to){ if(from) unmapped.push('category '+from); return; }
-    if(to!==from){ const k=from+'\u0000'+to; (cats[k]=cats[k]||{from:from||'(blank)',to:to,n:0}).n++; }
-    // ASK tallyUnit ITSELF, with the category set to where it is going — do not model it a second
-    // time. A first version compared catIsPcs(from) with catIsPcs(to) and treated only the exact
-    // strings 'pcs'/'ml' as the brand's own word, while tallyUnit counts ANY non-'ml' unit as
-    // pieces; the plan then promised "not one brand changes" while some did (caught by the harness).
+    // A RENAME MUST NOT MOVE A FIGURE (v2.116.0, now that this runs by itself). Ask tallyUnit
+    // ITSELF, with the category set to where it is going — do not model the unit a second time. A
+    // first version compared catIsPcs(from) with catIsPcs(to) and treated only the exact strings
+    // 'pcs'/'ml' as the brand's own word, while tallyUnit counts ANY non-'ml' unit as pieces; the
+    // plan then promised "not one brand changes" while some did (caught by the harness).
+    // WHERE THE UNIT WOULD CHANGE, THE BRAND IS HELD BACK and keeps its present category. Writing
+    // the old unit onto the brand instead CANNOT work and the harness proved it: tallyUnit is a
+    // UNION by design (v2.97.0) — "u && u!=='ml'" — so an explicit 'ml' never beats a pcs category
+    // and setBrandUnit answers 'locked'. Moving LAB→ALCOPOPS therefore MUST count those bottles in
+    // pieces. That is very likely the right arithmetic (v2.92.0 found breezers counted in ml), but
+    // it is a different act from renaming, so it is listed and offered, never done unasked.
     const cf=tallyUnit(t), keep=t.category; t.category=to; const ct=tallyUnit(t); t.category=keep;
-    if(cf!==ct) units.push({name:t.name, from:from, to:to, cf:cf, ct:ct}); });
-  rawData.forEach(r=>{ const from=String(r.group||'').trim(), to=catSimplify(from)||catSimplify(r.item);
+    if(cf!==ct){ units.push({name:t.name, from:from, to:to, cf:cf, ct:ct}); return; }
+    if(to!==from){ const k=from+'\u0000'+to; (cats[k]=cats[k]||{from:from||'(blank)',to:to,n:0}).n++; } });
+  rawData.forEach(r=>{ const from=String(r.group||'').trim(), to=catPick(r.item, from);
     if(!to){ if(from) unmapped.push('group '+from); return; }
     if(to!==from){ const k=from+'\u0000'+to; (grps[k]=grps[k]||{from:from||'(blank)',to:to,n:0}).n++; } });
   // an item whose bottle size lives ONLY in the group name — the matcher reads it, so it is
@@ -303,9 +326,13 @@ function catTidyPlan(){
   const sizeOnly=rawData.filter(r=>!bevSize(r.item) && bevSize(r.group)).map(r=>({item:r.item, ml:bevSize(r.group)}));
   const srt=o=>Object.keys(o).map(k=>o[k]).sort((a,b)=>b.n-a.n);
   const C=srt(cats), G=srt(grps);
-  return {cats:C, grps:G, units:units, sizeOnly:sizeOnly, unmapped:[...new Set(unmapped)],
+  const held=new Set(units.map(u=>norm(u.name)));              // a held brand keeps the name it has
+  return {cats:C, grps:G, units:units, held:held, sizeOnly:sizeOnly, unmapped:[...new Set(unmapped)],
           nCat:C.reduce((a,x)=>a+x.n,0), nGrp:G.reduce((a,x)=>a+x.n,0),
-          names:[...new Set(tallyItems.map(t=>catSimplify(t.category)||catSimplify(t.name)||t.category).filter(Boolean))].length};
+          names:[...new Set(tallyItems.map(t=>held.has(norm(t.name))?t.category:(catPick(t.name,t.category)||t.category)).filter(Boolean))].length,
+          grpNames:[...new Set(rawData.map(r=>catPick(r.item,r.group)||r.group).filter(Boolean))].length,
+          wasGrp:[...new Set(rawData.map(r=>String(r.group||'').trim()).filter(Boolean))].length,
+          mixed:[...new Set(rawData.map(r=>String(r.group||'').trim()).concat(tallyItems.map(t=>String(t.category||'').trim())).filter(g=>g&&catIsMixed(g)))]};
 }
 function catTidyRows(list){
   return list.map(x=>`<tr><td>${esc(x.from)}</td><td style="color:var(--gold)">→ ${esc(x.to)}</td><td class="num">${fmt(x.n)}</td></tr>`).join('');
@@ -317,7 +344,7 @@ function catTidyModal(){
       <p class="muted" style="font-size:12px">${CATEGORIES.map(esc).join(' · ')}</p></div>`,
       `<button class="btn" onclick="closeModal()">Close</button>`);
   const warn = P.units.length
-    ? `<p style="color:var(--red);font-size:12px"><strong>⚠ ${fmt(P.units.length)} brand${P.units.length===1?'':'s'} would change what ${P.units.length===1?'it is':'they are'} counted in</strong> — ${esc(P.units.slice(0,6).map(u=>u.name+' '+u.cf+'→'+u.ct).join(' · '))}${P.units.length>6?' …':''}. That changes Consumption and Variance on Beverage Control. Each brand's own ml/pcs setting always wins, so set it on the brand first (⚖️ Sale match, or ✎ Edit Brand → Counted in) if you want it left alone.</p>`
+    ? `<p style="color:var(--green);font-size:12px">✔ <strong>Not one figure moves.</strong> ${fmt(P.units.length)} brand${P.units.length===1?'':'s'} would change from ${esc([...new Set(P.units.map(u=>u.cf))].join(' / '))} to ${esc([...new Set(P.units.map(u=>u.ct))].join(' / '))} — ${esc(P.units.slice(0,6).map(u=>u.name).join(' · '))}${P.units.length>6?' …':''} — so ${P.units.length===1?'it is':'they are'} <strong>left exactly where ${P.units.length===1?'it is':'they are'}</strong>: a rename must not change Consumption and Variance. A <strong>🍺 ${fmt(P.units.length)} held back</strong> button then sits here to move ${P.units.length===1?'it':'them'} on purpose.</p>`
     : `<p style="color:var(--green);font-size:12px">✔ <strong>Not one brand changes what it is counted in</strong> — every ml stays ml and every pcs stays pcs, so no figure on Beverage Control moves.</p>`;
   confirmAsk(
     `<div class="bevxl"><div class="k k3">`
@@ -337,21 +364,64 @@ function catTidyModal(){
      +`</tbody></table></div></div>`,
     catTidyDo, {title:'🏷 Tidy the category names', ok:'🏷 Tidy '+fmt(P.nCat+P.nGrp)+' row'+((P.nCat+P.nGrp)===1?'':'s')});
 }
-function catTidyDo(){
+function catTidyDo(auto){
   const P=catTidyPlan();
-  bsv('catbak', {t:new Date().toISOString(), nCat:P.nCat, nGrp:P.nGrp,
-    tally:tallyItems.map(t=>({name:t.name, category:t.category||'', unit:t.unit||''})),
-    raw:rawData.map(r=>({item:r.item, group:r.group||''})),
-    sizes:P.sizeOnly.map(s=>({item:s.item, had:(invData[norm(s.item)]||{}).sizeL}))});
+  // the OLDEST backup wins: a second pass must not bury the state ↩ would return to
+  const had=bls('catbak',''); if(!(had&&had.tally))
+    bsv('catbak', {t:new Date().toISOString(), nCat:P.nCat, nGrp:P.nGrp,
+      tally:tallyItems.map(t=>({name:t.name, category:t.category||'', unit:t.unit||''})),
+      raw:rawData.map(r=>({item:r.item, group:r.group||''})),
+      sizes:P.sizeOnly.map(s=>({item:s.item, had:(invData[norm(s.item)]||{}).sizeL}))});
   P.sizeOnly.forEach(s=>{ const k=norm(s.item), iv=invData[k]||(invData[k]={});
     if(iv.sizeL==null||iv.sizeL==='') iv.sizeL=Math.round(s.ml)/1000; });
-  tallyItems.forEach(t=>{ const to=catSimplify(t.category)||catSimplify(t.name); if(to) t.category=to; });
-  rawData.forEach(r=>{ const to=catSimplify(r.group)||catSimplify(r.item); if(to) r.group=to; });
+  // a brand whose unit the move would change is left exactly where it is — see catTidyPlan
+  tallyItems.forEach(t=>{ if(P.held.has(norm(t.name))) return;
+    const to=catPick(t.name, t.category); if(to) t.category=to; });
+  rawData.forEach(r=>{ const to=catPick(r.item, r.group); if(to) r.group=to; });
   bsv('tally',tallyItems); saveRaw(); bsv('inv',invData);
   try{ rebuildRawIdx(); }catch(e){} try{ rebuildIndexes(); }catch(e){} try{ invalidateCalcCache(); }catch(e){}
   try{ _bevIdxKey=''; }catch(e){}
+  if(auto){ try{ if(document.readyState!=='loading') route(); }catch(e){} return P; }
   closeModal(); route();
   toast('Tidied', fmt(P.nCat)+' brand'+(P.nCat===1?'':'s')+' re-filed · '+fmt(P.nGrp)+' Item Master row'+(P.nGrp===1?'':'s')+' regrouped — ↩ Put the old names back is on this page','ok');
+  return P;
+}
+/* ---- it runs ITSELF, once per device (v2.116.0) ----
+   The client asked for these names three times in three wordings: the v2.115.0 ask, then "sob
+   jaigai tai catagory changes hobe", then — with a screenshot of the Purchase page's group ledger
+   still reading IMFL BEER 330 ML · OS WHISKY 750 ML · OSBI WHISKY 750 ML · BREEEZER 275 ML —
+   "ato catagory raho na sudhu rakho whisky, gin, beer, draught beer, vodka, rum, baki OS, IMFL ai
+   sob ja ache remove kro". A button they have to go and find is not an answer to a thing asked
+   three times, so the tidy does itself once, in the shape invSeedCatchUp already uses: catbak is
+   written first, it opens its own report, and ↩ Put the old names back is on the Item Master
+   afterwards. It moves NO figure — every unit that would have changed is pinned onto its brand.
+   It is gated by _rawCatchDue()/_rawCatchRun() along with the other load-time passes, so a device
+   that has been away does not migrate its stale copy over what the other one typed (v2.51.0). */
+const CAT_TIDY_V=1;
+function catTidyDue(){ try{ return localStorage.getItem(CO_PREFIX+'cattidyv')!==String(CAT_TIDY_V); }catch(e){ return false; } }
+function catTidyAuto(){
+  if(!catTidyDue()) return null;
+  let P=null; try{ P=catTidyPlan(); }catch(e){ return null; }
+  try{ bsv('cattidyv', CAT_TIDY_V); }catch(e){}            // marked even when there is nothing to do, so it is asked once
+  if(!P || (!P.nCat && !P.nGrp)) return null;
+  try{ return catTidyDo(true); }catch(e){ return null; }
+}
+function catTidyReport(P){
+  if(!P) return;
+  modal('🏷 One set of category names', `<div class="bevxl"><div class="k k3">`
+    +`<div class="c"><div class="l">Brands re-filed</div><div class="v">${fmt(P.nCat)}</div><div class="s">Tally Sheet · Beverage Control</div></div>`
+    +`<div class="c"><div class="l">Item Master rows</div><div class="v">${fmt(P.nGrp)}</div><div class="s">regrouped · Liquor Room too</div></div>`
+    +`<div class="c"><div class="l">Names in use</div><div class="v">${fmt(P.grpNames)}</div><div class="s">of the twelve · was ${fmt(P.wasGrp||0)}</div></div>`
+    +`</div>`
+    +`<p>You asked for one set of category names, so the old ones — <span class="muted">IMFL WHISKY 750 ML · OS GIN &amp;LIQ 700 ML · BREEEZER 275 ML …</span> — have been replaced by the app's twelve, on the Item Master's group column <strong>and</strong> on Beverage Control's category. Every page now reads the same names.</p>`
+    +`<p style="color:var(--green);font-size:12px">✔ <strong>Not one figure moved.</strong> Your items and brands keep their names, and your purchases and issues, openings, closings, landing rates, receive names, aliases and cocktails are all untouched.</p>`
+    +(P.units.length?`<p style="color:var(--amber);font-size:12px">🍺 <strong>${fmt(P.units.length)} brand${P.units.length===1?' was':'s were'} left alone</strong> — ${esc(P.units.slice(0,6).map(u=>u.name).join(' · '))}${P.units.length>6?' …':''}. Moving ${P.units.length===1?'it':'them'} out of ${esc([...new Set(P.units.map(u=>u.from||'(blank)'))].join(' · '))} would count ${P.units.length===1?'it':'them'} in ${esc([...new Set(P.units.map(u=>u.ct))].join(' / '))} instead of ${esc([...new Set(P.units.map(u=>u.cf))].join(' / '))}, which changes Consumption and Variance — your call, on the <strong>🍺 ${fmt(P.units.length)} held back</strong> button on the Item Master.</p>`:'')
+    +(P.mixed&&P.mixed.length?`<p class="muted" style="font-size:12px">${fmt(P.mixed.length)} group${P.mixed.length===1?'':'s'} held more than one kind (${esc(P.mixed.slice(0,3).join(' · '))}${P.mixed.length>3?' …':''}), so each bottle in ${P.mixed.length===1?'it':'them'} went by its own name — the gins to GIN, the tequilas to TEQUILA, the rest to LIQUEUR.</p>`:'')
+    +`<div class="table-wrap" style="max-height:220px;overflow:auto;margin-top:6px"><table class="tbl"><thead><tr><th>Was</th><th>Now</th><th class="num">Items</th></tr></thead><tbody>`
+    +(P.cats.length?`<tr class="grp-row"><td colspan="3">Beverage Control · category</td></tr>`+catTidyRows(P.cats):'')
+    +(P.grps.length?`<tr class="grp-row"><td colspan="3">Item Master · group</td></tr>`+catTidyRows(P.grps):'')
+    +`</tbody></table></div></div>`,
+    `<button class="btn" style="border-color:var(--green);color:var(--green)" onclick="catTidyUndo()">↩ Put the old names back</button><button class="btn btn-gold" onclick="closeModal()">Good</button>`);
 }
 function catTidyUndo(){
   const bak=bls('catbak',''); if(!bak||!bak.tally) return toast('Nothing to put back','','err');
@@ -367,12 +437,52 @@ function catTidyUndo(){
   try{ _bevIdxKey=''; }catch(e){}
   closeModal(); route(); toast('Put back','Every category and group name is as it was','ok');
 }
-/* the toolbar pair — Tidy, or ↩ when a backup is sitting there */
+/* ---- the brands the tidy HELD BACK ----
+   Moving these really does change Consumption and Variance (a breezer counted in ml becomes a
+   breezer counted in pieces), so the tidy never does it on its own — it is offered here, with the
+   consequence in the question. The category keeps its name; only the counting changes. */
+function catTidyHeldModal(){
+  const U=catTidyPlan().units;
+  if(!U.length) return toast('Nothing is held back','Every brand already reads one of the twelve','ok');
+  const names=[...new Set(U.map(u=>u.from||'(blank)'))].join(' · ');
+  confirmAsk(`<div class="bevxl">`
+    +`<p><strong>${fmt(U.length)} brand${U.length===1?'':'s'}</strong> ${U.length===1?'is':'are'} still filed under <strong>${esc(names)}</strong>. The tidy left ${U.length===1?'it':'them'} alone because moving ${U.length===1?'it':'them'} changes what ${U.length===1?'it is':'they are'} <strong>counted in</strong>, and a rename should not move a figure by itself.</p>`
+    +`<p style="color:var(--amber);font-size:12px">⚠ After this ${U.length===1?'it is':'they are'} counted in <strong>${esc([...new Set(U.map(u=>u.ct))].join(' / '))}</strong> instead of ${esc([...new Set(U.map(u=>u.cf))].join(' / '))}, so <strong>Consumption and Variance on Beverage Control change for ${U.length===1?'it':'them'}</strong>. For a breezer or a can that is usually the right arithmetic — a can is sold by the piece — but it is your call.</p>`
+    +`<div class="table-wrap" style="max-height:200px;overflow:auto;margin-top:6px"><table class="tbl"><thead><tr><th>Brand</th><th>Now</th><th>Becomes</th><th>Counted in</th></tr></thead><tbody>`
+    +U.map(u=>`<tr><td>${esc(u.name)}</td><td class="muted">${esc(u.from||'(blank)')}</td><td style="color:var(--gold)">${esc(u.to)}</td><td>${esc(u.cf)} → <strong>${esc(u.ct)}</strong></td></tr>`).join('')
+    +`</tbody></table></div>`
+    +`<p class="muted" style="font-size:12px">↩ Put the old names back undoes this too. To keep one brand counted as it is, set it on the brand itself first — ✎ Edit Brand → Counted in — and it will not be moved.</p></div>`,
+    catTidyHeldDo, {title:'🍺 The brands the tidy held back', ok:'🍺 Move '+fmt(U.length)+' brand'+(U.length===1?'':'s')+' too'});
+}
+function catTidyHeldDo(){
+  const P=catTidyPlan(), U=P.units; if(!U.length) return;
+  const had=bls('catbak','');                       // the oldest backup wins (see catTidyDo)
+  if(!(had&&had.tally)) bsv('catbak', {t:new Date().toISOString(), nCat:0, nGrp:0,
+    tally:tallyItems.map(t=>({name:t.name, category:t.category||'', unit:t.unit||''})),
+    raw:rawData.map(r=>({item:r.item, group:r.group||''})), sizes:[]});
+  U.forEach(u=>{ const t=getTallyItem(u.name); if(!t) return; t.category=u.to;
+    try{ setBrandUnit(t, u.ct); }catch(e){} });                    // the ONE writer for a unit (v2.97.0)
+  bsv('tally',tallyItems);
+  try{ rebuildIndexes(); }catch(e){} try{ invalidateCalcCache(); }catch(e){}
+  closeModal(); route();
+  toast('Moved', fmt(U.length)+' brand'+(U.length===1?'':'s')+' now read '+[...new Set(U.map(u=>u.to))].join(' · ')+' and '+(U.length===1?'is':'are')+' counted in '+[...new Set(U.map(u=>u.ct))].join(' / '),'ok');
+}
+/* the toolbar — Tidy, or ↩ when a backup is sitting there, plus the held brands when there are any */
+/* just the count, for the toolbar: the full plan costs 1.78 ms a render (bevSize over every Item
+   Master row) against an 8 ms Item Master build, and the button only needs this number */
+function catHeldCount(){ let n=0;
+  tallyItems.forEach(t=>{ const from=String(t.category||'').trim(), to=catPick(t.name, from);
+    if(!to || to===from) return;
+    const cf=tallyUnit(t), keep=t.category; t.category=to; const ct=tallyUnit(t); t.category=keep;
+    if(cf!==ct) n++; });
+  return n; }
 function catTidyBtns(){
   const bak=bls('catbak','');
-  return (bak&&bak.tally)
+  let held=0; try{ held=catHeldCount(); }catch(e){}
+  const main=(bak&&bak.tally)
     ? `<button class="btn btn-sm" style="border-color:var(--green);color:var(--green)" onclick="catTidyUndo()" title="Put every category and Item Master group name back as it was on ${esc(String(bak.t||'').slice(0,10))}">↩ Put the old names back</button>`
     : `<button class="btn btn-sm" onclick="catTidyModal()" title="Give the Item Master's group column and Beverage Control's category ONE set of names — the app's twelve (WHISKY · GIN · RUM · BEER · DRAUGHT BEER …). Counts everything first and can be undone.">🏷 Tidy categories</button>`;
+  return main + (held?`<button class="btn btn-sm" style="border-color:var(--amber);color:var(--amber)" onclick="catTidyHeldModal()" title="${held} brand${held===1?'':'s'} kept ${held===1?'its':'their'} old category because moving ${held===1?'it':'them'} would change what ${held===1?'it is':'they are'} counted in — and that changes Consumption and Variance. Open to see them and decide.">🍺 ${held} held back</button>`:'');
 }
 VIEWS.rawdata = () => {
   const q=iq.rd;
@@ -7220,15 +7330,19 @@ function invFixRestore(){
    runs at once. Safety net: 90 s (offline, or the check never answers). */
 var _rawCatchPending=false;
 function _rawCatchDue(){ try{ const S=_rawSeedV(); if(S && localStorage.getItem(CO_PREFIX+'rawv')!==String(S.v)) return true;
-  const P=_invSeedPlan(); if(P && localStorage.getItem(CO_PREFIX+'invv')!==String(P.v)) return true; }catch(e){} return false; }
+  const P=_invSeedPlan(); if(P && localStorage.getItem(CO_PREFIX+'invv')!==String(P.v)) return true;
+  if(catTidyDue()) return true; }catch(e){} return false; }
 function _rawCatchRun(){
   if(!_rawCatchPending) return; _rawCatchPending=false;
-  let R=null, I=null; try{ R=rawSeedCatchUp(); }catch(e){} try{ I=invSeedCatchUp(); }catch(e){}
+  let R=null, I=null, C=null; try{ R=rawSeedCatchUp(); }catch(e){} try{ I=invSeedCatchUp(); }catch(e){}
+  try{ C=catTidyAuto(); }catch(e){}                        // last: it reads the names the two above have just put in
   const rawDid=R&&!R.fresh&&(R.added||R.renamed.length||R.removed.length);
   const invDid=I&&(I.bar||I.lr||I.brandsAdded.length||(I.rep&&I.rep.rows.length));
-  if(!rawDid && !invDid) return;
+  if(!rawDid && !invDid && !C) return;
   const n=(c,w)=>c+' '+w+(c===1?'':'s');
   const say=()=>{ try{ _cloudNeedRender=true; cloudRenderIfQuiet(false); }catch(e){}
+    try{ if(C){ toast('Category names tidied', n(C.nCat,'brand')+' re-filed · '+n(C.nGrp,'Item Master row')+' regrouped — one set of names on every page now', 'ok');
+      if(!invDid) setTimeout(()=>{ try{ catTidyReport(C); }catch(e){} }, 900); } }catch(e){}
     try{ if(rawDid) toast('Item Master updated from your September sheet', n(R.added,'new name')+' · '+n(R.renamed.length,'name')+' renamed to yours · '+n(R.removed.length,'extra name')+' removed'+(R.keptData.length?' · '+n(R.keptData.length,'name')+' with purchases / issues / stock kept for you to decide':'')+' · your groups applied', 'ok'); }catch(e){}
     try{ if(I && I.exact && I.rep){ const R=I.rep;
       toast(R.carry?'Your sheet\u2019s closing is now the opening':'Opening & Closing matched to your September sheet',

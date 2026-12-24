@@ -1,5 +1,5 @@
 {
-  "version": "2.115.0",
+  "version": "2.116.0",
   "date": "2026-12-24",
-  "notes": "One set of category names everywhere: the Item Master group column and Beverage Control category both read the app's twelve — WHISKY, VODKA, GIN, RUM, TEQUILA, BRANDY, LIQUEUR, BEER, DRAUGHT BEER, ALCOPOPS, WINE, BEVERAGE & CIGARETTE. Item Master → 🏷 Tidy categories counts every change first and can be undone. Also: a BEVCO invoice line that does not match now searches your own Item Master names."
+  "notes": "The old category names are gone by themselves: every device tidies its own names once, so the Item Master group column and Beverage Control category both read the app's twelve — no IMFL / OS / OSBI / BREEEZER and no sizes. A shelf that held two kinds (OS GIN &LIQ) is split by each bottle's own name, so the gins land in GIN and the tequilas in TEQUILA. Not one figure moves: a brand that would change from ml to pieces is held back and offered separately. ↩ Put the old names back is on the Item Master."
 }
